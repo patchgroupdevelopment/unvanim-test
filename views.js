@@ -126,11 +126,13 @@ export function checkedBadge(ctx) {
   return `<button type="button" class="tag checked" data-action="tip" aria-label="${esc(tip)}" data-tip="${esc(tip)}">✓ ${T('Yoxlanıb', 'Проверено')}</button>`;
 }
 
-export function card(ctx, l, carousel) {
+// Cards that take the whole width of a phone instead of half of it.
+const WIDE = '(max-width:760px) 96vw, 330px';
+export function card(ctx, l, carousel, wide) {
   const T = tr(ctx.lang), u = ctx.href(ctx.lang, listingPath(l)), title = listingTitle(ctx.lang, l);
   const fav = ctx.user?.fav?.includes(l.id);
   const badge = l.demo ? sample(ctx, l) : l.id === ctx.data.weekly ? `<span class="tag">${T('Həftənin elanı', 'Объявление недели')}</span>` : l.priceOld > l.price ? `<span class="tag drop">${T('Qiymət düşüb', 'Цена снижена')}</span>` : '';
-  const sizes = carousel ? '(max-width:760px) 135vw, 480px' : '(max-width:760px) 46vw, 240px';
+  const sizes = carousel ? '(max-width:760px) 135vw, 480px' : wide ? WIDE : '(max-width:760px) 46vw, 240px';
   const photos = carousel ? (l.photos ?? []).slice(0, 6) : (l.photos ?? []).slice(0, 1);
   const pics = (photos.length ? photos : [null]).map((p, i) => `<a href="${u}"${i ? ' tabindex="-1" aria-hidden="true"' : ''}>${photo(ctx, p, i ? '' : title, false, sizes, 20 / 19)}</a>`).join('');
   const second = [l.rooms ? `${l.rooms} ${T('otaq', 'комн.')}` : '', sizeText(ctx.lang, l), district(l.district)?.[ctx.lang]].filter(Boolean).join(' · ');
@@ -143,7 +145,7 @@ ${badge ? `<span class="tags">${badge}</span>` : ''}${l.video ? `<span class="v-
 <p class="meta">${esc(second)}</p>
 <p class="price"><b>${money(ctx.lang, l.price, l.deal)}</b>${l.priceOld > l.price ? ` <s>${num(l.priceOld)} ₼</s>` : ''}</p></div></article>`;
 }
-const grid = (ctx, list, carousel) => `<div class="grid">${list.map((l) => card(ctx, l, carousel)).join('')}</div>`;
+const grid = (ctx, list, carousel, wide) => `<div class="grid">${list.map((l) => card(ctx, l, carousel, wide)).join('')}</div>`;
 
 export function waLink(ctx, l) {
   const T = tr(ctx.lang);
@@ -157,9 +159,9 @@ const initial = (name) => (name.split('"')[1] || name).trim().slice(0, 1).toUppe
 const verified = (ctx, a) => (a.verified ? `<span class="tag checked">✓ ${a.demo ? tr(ctx.lang)('Yoxlanılıb (nümunə)', 'Проверено (пример)') : tr(ctx.lang)('Yoxlanılıb', 'Проверено')}</span>` : '');
 const elan = (ctx, n) => `${n} ${tr(ctx.lang)('elan', n % 10 === 1 && n % 100 !== 11 ? 'объявление' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'объявления' : 'объявлений')}`;
 
-function complexCard(ctx, c) {
+function complexCard(ctx, c, wide) {
   const T = tr(ctx.lang), u = ctx.href(ctx.lang, 'kompleks/' + c.id);
-  return `<article class="card complex"><div class="card-media"><div class="car"><a href="${u}">${photo(ctx, c.photos[0], c.name, false, '(max-width:760px) 60vw, 265px', 20 / 19)}</a></div><span class="tags">${c.demo ? sample(ctx, c) : `<span class="tag">${label(ctx.lang, COMPLEX_STATUS, c.status)}</span>`}</span></div>
+  return `<article class="card complex"><div class="card-media"><div class="car"><a href="${u}">${photo(ctx, c.photos[0], c.name, false, wide ? WIDE : '(max-width:760px) 60vw, 265px', 20 / 19)}</a></div><span class="tags">${c.demo ? sample(ctx, c) : `<span class="tag">${label(ctx.lang, COMPLEX_STATUS, c.status)}</span>`}</span></div>
 <div class="card-body"><h3><a href="${u}">${esc(cname(c))}</a></h3><p class="meta">${district(c.district)[ctx.lang]}${c.metro ? ` · ${T('m.', 'м.')} ${esc(metroName(ctx.lang, c.metro))}` : ''} · ${label(ctx.lang, COMPLEX_STATUS, c.status)}</p>
 <p class="price">${T('', '<span>от</span> ')}<b>${num(c.priceFrom)} ₼/m²</b>${T(' <span>başlayaraq</span>', '')}</p></div></article>`;
 }
@@ -346,7 +348,7 @@ ${sel('year', T('Təhvil ili', 'Год сдачи'), opt('', T('Təhvil ili', '�
 ${sel('status', T('Status', 'Статус'), options(ctx, COMPLEX_STATUS, q.status, T('Status', 'Статус')))}
 <noscript><button class="btn primary">${T('Göstər', 'Показать')}</button></noscript>${Object.keys(q).length ? `<a class="link" href="${ctx.href(ctx.lang, 'yeni-tikililer')}">${T('Sıfırla', 'Сбросить')}</a>` : ''}</form>
 <div class="results cx"><div class="result-list"><p class="meta"><b data-count="${found.length}">${found.length}</b> ${T('kompleks', found.length === 1 ? 'комплекс' : found.length > 1 && found.length < 5 ? 'комплекса' : 'комплексов')}</p>
-${found.length ? `<div class="grid three">${found.map((c) => complexCard(ctx, c)).join('')}</div>` : empty(ctx, T('Uyğun kompleks yoxdur. Filtrlərdən birini götürün.', 'Подходящих комплексов нет. Снимите один из фильтров.'), 'yeni-tikililer')}</div>
+${found.length ? `<div class="grid three">${found.map((c) => complexCard(ctx, c, true)).join('')}</div>` : empty(ctx, T('Uyğun kompleks yoxdur. Filtrlərdən birini götürün.', 'Подходящих комплексов нет. Снимите один из фильтров.'), 'yeni-tikililer')}</div>
 ${found.length ? `<div class="result-map">${mapBox(complexPoints(ctx, found))}</div>` : ''}</div>`;
   return { title: `${title} — Ünvanim.az`, desc: T(`Bakı və Abşeronda yeni tikililər: ${ctx.data.complexes.length} yaşayış kompleksi, m² qiyməti, təhvil tarixi və xəritə.`, `Новостройки Баку и Апшерона: ${ctx.data.complexes.length} жилых комплексов, цена за м², срок сдачи и карта.`), html, noindexVariant: Object.keys(q).length > 0 };
 }
@@ -393,7 +395,7 @@ function developer(ctx, id) {
   if (!dev) return notFound(ctx);
   const list = ctx.data.complexes.filter((c) => c.developer === id);
   const html = profile(ctx, { name: dev.name, kind: T('İnşaat şirkəti', 'Строительная компания'), badges: sample(ctx, dev), stats: [[list.length, T('kompleks', 'комплексов')], [list.filter((c) => c.status === 'ready' || c.status === 'done').length, T('təhvil verilib', 'сдано')]], phone: dev.phone, demo: dev.demo, about: pick(ctx.lang, dev.about),
-    body: `<section class="panel"><h2>${T('Komplekslər', 'Комплексы')}</h2>${list.length ? `<div class="grid">${list.map((c) => complexCard(ctx, c)).join('')}</div>${mapBox(complexPoints(ctx, list))}` : empty(ctx, T('Hələ kompleks yoxdur.', 'Комплексов пока нет.'), 'yeni-tikililer')}</section>` });
+    body: `<section class="panel"><h2>${T('Komplekslər', 'Комплексы')}</h2>${list.length ? `<div class="grid">${list.map((c) => complexCard(ctx, c, true)).join('')}</div>${mapBox(complexPoints(ctx, list))}` : empty(ctx, T('Hələ kompleks yoxdur.', 'Комплексов пока нет.'), 'yeni-tikililer')}</section>` });
   return { title: `${dev.name} — Ünvanim.az`, desc: `${dev.name}. ${pick(ctx.lang, dev.about) ?? ''}`.trim(), html, demo: !!dev.demo };
 }
 
@@ -401,7 +403,7 @@ function agencies(ctx) {
   const T = tr(ctx.lang);
   const one = (a) => {
     const list = sortListings(active(ctx).filter((l) => l.agency === a.id)), pics = list.map((l) => l.photos?.[0]).filter((p) => p != null).slice(0, 3);
-    return `<a class="acard" href="${ctx.href(ctx.lang, 'agentlik/' + a.id)}"><span class="acard-pics n${pics.length}">${pics.map((p) => photo(ctx, p, '', false, '(max-width:760px) 60vw, 300px')).join('')}</span>
+    return `<a class="acard" href="${ctx.href(ctx.lang, 'agentlik/' + a.id)}"><span class="acard-pics n${pics.length}">${pics.map((p) => photo(ctx, p, '', false, '(max-width:760px) 66vw, 300px')).join('')}</span>
 <span class="acard-top"><span class="logo" aria-hidden="true">${esc(initial(a.name))}</span><span><strong>${esc(a.name)}</strong><span class="meta">${district(a.district)?.[ctx.lang] ?? ''} · ${elan(ctx, list.length)}</span></span></span><span class="badges">${sample(ctx, a)}${verified(ctx, a)}</span></a>`;
   };
   return { title: T('Əmlak agentlikləri — Ünvanim.az', 'Агентства недвижимости — Ünvanim.az'), desc: T(`Əmlak agentlikləri, onların agentləri və elanları: ${ctx.data.agencies.length} agentlik.`, `Агентства недвижимости, их агенты и объявления: ${ctx.data.agencies.length}.`), html: `${head(T('Agentliklər', 'Агентства'), T('«Yoxlanılıb» nişanı yalnız admin yoxlamasından sonra verilir.', 'Значок «Проверено» даётся только после проверки администратором.'))}
@@ -416,7 +418,7 @@ function agency(ctx, id) {
   const agents = a.agents ?? [];
   const html = profile(ctx, { name: a.name, kind: `${T('Əmlak agentliyi', 'Агентство недвижимости')} · ${esc(district(a.district)?.[ctx.lang] ?? '')}`, badges: sample(ctx, a) + verified(ctx, a), stats: [[sale, T('satış', 'продажа')], [list.length - sale, T('kirayə', 'аренда')], ...(agents.length ? [[agents.length, T('agent', agents.length === 1 ? 'агент' : 'агента')]] : [])], address: pick(ctx.lang, a.address), phone: a.phone, demo: a.demo, about: pick(ctx.lang, a.about),
     body: `${agents.length ? `<section class="panel"><h2>${T('Agentlər', 'Агенты')}</h2><ul class="people">${agents.map((n) => `<li><span class="logo" aria-hidden="true">${esc(initial(n))}</span>${esc(n)}</li>`).join('')}</ul></section>` : ''}
-<section class="panel"><h2>${T('Elanlar', 'Объявления')} <span class="meta">${list.length}</span></h2>${list.length ? `${grid(ctx, list)}${mapBox(points(ctx, list))}` : empty(ctx, T('Hələ elan yoxdur.', 'Объявлений пока нет.'))}</section>` });
+<section class="panel"><h2>${T('Elanlar', 'Объявления')} <span class="meta">${list.length}</span></h2>${list.length ? `${grid(ctx, list, false, true)}${mapBox(points(ctx, list))}` : empty(ctx, T('Hələ elan yoxdur.', 'Объявлений пока нет.'))}</section>` });
   return { title: `${a.name} — Ünvanim.az`, desc: `${a.name}. ${pick(ctx.lang, a.about) ?? ''}`.trim(), html, demo: !!a.demo };
 }
 
@@ -428,7 +430,7 @@ function districtPage(ctx, slug) {
   const chip = (q, t) => (filterListings(list, q).length ? `<a class="chip" href="${ctx.href(ctx.lang, 'elanlar', { district: slug, ...q })}">${t}</a>` : '');
   const html = `${head(title, elan(ctx, list.length))}
 <div class="chips links">${chip({ deal: 'sale' }, T('Satış', 'Продажа'))}${chip({ deal: 'kiraye' }, T('Kirayə', 'Аренда'))}${Object.keys(TYPES).map((k) => chip({ type: k }, typeName(ctx.lang, k, true))).join('')}</div>
-${list.length ? `<div class="results cx"><div class="result-list">${grid(ctx, list)}</div><div class="result-map">${mapBox(points(ctx, list))}</div></div>` : empty(ctx, T('Bu rayonda hələ elan yoxdur.', 'В этом районе пока нет объявлений.'))}
+${list.length ? `<div class="results cx"><div class="result-list">${grid(ctx, list, false, true)}</div><div class="result-map">${mapBox(points(ctx, list))}</div></div>` : empty(ctx, T('Bu rayonda hələ elan yoxdur.', 'В этом районе пока нет объявлений.'))}
 ${cxs.length ? `<section class="block"><h2>${T('Yaşayış kompleksləri', 'Жилые комплексы')}</h2><div class="grid">${cxs.map((c) => complexCard(ctx, c)).join('')}</div></section>` : ''}`;
   return { title: `${title} — Ünvanim.az`, desc: `${title}. ${elan(ctx, list.length)}.`, html };
 }
