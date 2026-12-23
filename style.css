@@ -172,6 +172,8 @@ main{display:block;max-width:1760px;margin:0 auto;padding:8px var(--pad) 56px;ou
 @media(max-width:560px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 12px}.grid.three{grid-template-columns:minmax(0,1fr)}}
 
 /* agencies, how */
+.agencies{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
+.agency{display:grid;grid-template-columns:auto 1fr auto;column-gap:12px;align-items:center;border:1px solid var(--line);border-radius:18px;padding:14px;color:var(--ink);text-decoration:none}.agency .logo{grid-row:1/3;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--foam);font-weight:600}.agency strong{font-weight:600}.agency .meta{grid-column:2;grid-row:2;margin:0}.agency .tag{grid-column:3;grid-row:1/3;position:static}
 @media(hover:hover){.agency:hover{border-color:var(--blue-2);background:var(--foam)}}
 .logo{width:52px;height:52px;border-radius:50%;background:var(--foam);color:var(--ink);display:grid;place-items:center;font-weight:700;font-size:1.25rem;flex:none}
 .logo .mark{height:26px}.logo.big{width:88px;height:88px;font-size:2.2rem}
@@ -472,3 +474,15 @@ main>form.filters{padding:8px 0 18px;border-bottom:1px solid var(--line)}
 .result.weekly{display:block}.result.weekly>*+*{margin-top:12px}
 .post-grid .tiles label span{display:flex;margin:0;color:var(--ink);font-size:.85rem}.post-grid .opts label span{display:flex;margin:0}
 @media(max-width:480px){.lost .tiles{grid-template-columns:1fr 1fr}}
+
+/* Search pages */
+.lead-in h1{font-size:1.3rem;margin:0 0 14px}
+.top-pages{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));column-gap:28px}
+.top-pages a{display:flex;padding:6px 0;justify-content:space-between;gap:12px;min-height:44px;align-items:center;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none}
+.top-pages a:hover{color:var(--blue)}
+.top-pages span,.chips.links a span{color:var(--soft);font-variant-numeric:tabular-nums}
+.chips.links a{gap:8px}
+.chips.links a svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8}
+.near-pages h2,.page-facts h2{font-size:1.12rem;margin:0 0 12px}
+.near-pages.block{margin-top:26px}
+.page-facts p{max-width:70ch}

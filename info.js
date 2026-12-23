@@ -214,5 +214,5 @@ export function infoPage(ctx, key, { crumbs, head, icon }) {
   }
   const cta = p.cta ? `<p class="info-cta">${p.cta.map(([path, az, ru, q], i) => `<a class="btn${i ? '' : ' primary'}" href="${ctx.href(ctx.lang, path, q)}">${T(az, ru)}</a>`).join('')}</p>` : '';
   const nav = Object.keys(INFO).map((k) => `<a href="${ctx.href(ctx.lang, k)}"${k === key ? ' aria-current="page"' : ''}>${T(...INFO[k])}</a>`).join('');
-  return { title: `${title} — Ünvanim.az`, desc: p.desc, html: `${crumbs(ctx, [title])}<div class="info"><div class="prose">${head(title, esc(p.lead))}${p.note ? `<p class="note">${p.note}</p>` : ''}${main}${p.after ? `<p>${p.after}</p>` : ''}${cta}</div><nav class="info-nav" aria-label="${T('Məlumat', 'Информация')}">${nav}</nav></div>` };
+  return { title: `${title} — Ünvanim.az`, desc: p.desc, trail: [[title, key]], html: `${crumbs(ctx, [title])}<div class="info"><div class="prose">${head(title, esc(p.lead))}${p.note ? `<p class="note">${p.note}</p>` : ''}${main}${p.after ? `<p>${p.after}</p>` : ''}${cta}</div><nav class="info-nav" aria-label="${T('Məlumat', 'Информация')}">${nav}</nav></div>` };
 }
