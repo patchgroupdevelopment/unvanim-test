@@ -1,7 +1,7 @@
 // Browser entry. Static test build: hash routes and device storage. With the server (a #boot tag
 // is present): real addresses, data from the API, accounts from account.js.
 import { esc, tr, makeHref, num, listingPath } from './core.js';
-import { render, layout, phone, player } from './views.js';
+import { render, layout, videoList, videoWindow } from './views.js';
 import { MEDIA } from './media.js';
 import * as geo from './geo.js';
 import { postPage, cabinetPage, submitLocal, preparePhoto, blank } from './post.js';
@@ -257,7 +257,7 @@ function lightbox(gallery, start) {
     const m = typeof p === 'number' ? MEDIA[p] : null;
     const alt = esc(`${title} ${n + 1}`);
     if (!m) return `<figure><img src="${esc(p)}" alt="${alt}" loading="lazy"></figure>`;
-    // Never wider than the file has real pixels for this screen.
+    // Never wider than the file has real pixels for this reel.
     const most = Math.floor(Math.min(m.w, m.s.at(-1)) / dpr);
     const set = m.s.map((w) => `${ctx.asset}img/${p}-${w}.webp ${w}w`).join(', ');
     return `<figure><img srcset="${set}" sizes="min(100vw, ${most}px)" src="${ctx.asset}img/${p}-${m.s.at(-1)}.webp" width="${m.w}" height="${m.h}" style="max-width:min(100%,${most}px)" alt="${alt}" loading="lazy">${m.c ? `<small class="credit">${esc(m.c)}</small>` : ''}</figure>`;
@@ -284,54 +284,69 @@ function dropVideos(scope) {
   scope.querySelectorAll('video').forEach((v) => { v.pause(); v.removeAttribute('src'); v.load(); });
 }
 function videoAction(action, el) {
-  const screen = el.closest('.screen'), v = screen.querySelector('video');
+  const reel = el.closest('.reel'), v = reel.querySelector('video');
   if (action === 'v-mute') v.muted = !v.muted;
   if (action === 'v-play') {
     if (!v.paused) return v.pause();
     v.play().catch(() => {});
-    if (innerWidth < 768 && el.closest('.tour') && el.classList.contains('v-big')) fullScreen(screen, v);
+    if (innerWidth < 768 && el.closest('.tour') && el.classList.contains('v-big')) fullScreen(reel, v);
   }
-  if (action === 'v-full') { if (document.fullscreenElement) document.exitFullscreen(); else fullScreen(screen, v); }
+  if (action === 'v-full') { if (document.fullscreenElement) document.exitFullscreen(); else fullScreen(reel, v); }
 }
-function fullScreen(screen, v) {
-  if (screen.requestFullscreen) screen.requestFullscreen().catch(() => {});
+function fullScreen(reel, v) {
+  if (reel.requestFullscreen) reel.requestFullscreen().catch(() => {});
   else v.webkitEnterFullscreen?.();
 }
-function openVideo(id, n) {
-  const T = tr(ctx.lang), l = ctx.data.listings.find((x) => x.id === id);
+function openVideo(id) {
   root.querySelectorAll('.v-open').forEach((b) => { dropVideos(b); b.querySelector('video')?.remove(); });
-  const d = document.createElement('dialog');
+  const list = videoList(ctx), d = document.createElement('dialog');
+  let i = Math.max(0, list.findIndex((l) => l.id === id)), muted = false;
   d.className = 'vmodal';
-  d.innerHTML = `<button type="button" class="round vm-close" data-action="close-dialog" aria-label="${T('Bağla', 'Закрыть')}">✕</button>${phone(player(ctx, n, 'Video', true))}
-<a class="btn primary" href="${href(ctx.lang, l ? listingPath(l) : `elan/${id}`)}">${T('Elana bax', 'Открыть объявление')}</a>`;
+  d.setAttribute('aria-label', tr(ctx.lang)('Video', 'Видео'));
+  const show = () => {
+    dropVideos(d);
+    d.innerHTML = videoWindow(ctx, list[i]);
+    const v = d.querySelector('video');
+    v.muted = muted;
+    // a browser that refuses sound still gets the picture
+    v.play().catch((e) => { if (e.name === 'NotAllowedError') { v.muted = true; v.play().catch(() => {}); } });
+  };
+  d.step = (by) => {
+    muted = d.querySelector('video').muted;
+    i = (i + by + list.length) % list.length;
+    show();
+    d.querySelector(by < 0 ? '.vm-prev' : '.vm-next').focus();
+  };
   root.append(d);
   d.showModal();
-  d.querySelector('video').play().catch(() => {});
+  show();
+  d.addEventListener('keydown', (e) => { if (e.target.type !== 'range' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); d.step(e.key === 'ArrowLeft' ? -1 : 1); } });
+  d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
   d.addEventListener('close', () => { dropVideos(d); d.remove(); });
 }
-const video = (e) => (e.target.tagName === 'VIDEO' ? e.target.closest('.screen') : null);
+const video = (e) => (e.target.tagName === 'VIDEO' ? e.target.closest('.reel') : null);
 for (const type of ['play', 'pause', 'ended', 'volumechange', 'timeupdate']) root.addEventListener(type, (e) => {
-  const screen = video(e);
-  if (!screen || !screen.querySelector('.v-bar')) return;
+  const reel = video(e);
+  if (!reel || !reel.querySelector('.v-bar')) return;
   const v = e.target;
   if (type === 'play') root.querySelectorAll('video').forEach((o) => { if (o !== v) o.pause(); });
-  if (type === 'timeupdate') { if (v.duration) screen.querySelector('.v-seek').value = Math.round((v.currentTime / v.duration) * 1000); return; }
-  if (type === 'volumechange') screen.querySelector('.v-mute').setAttribute('aria-pressed', v.muted);
-  screen.classList.toggle('playing', !v.paused);
+  if (type === 'timeupdate') { if (v.duration) reel.querySelector('.v-seek').value = Math.round((v.currentTime / v.duration) * 1000); return; }
+  if (type === 'volumechange') reel.querySelector('.v-mute').setAttribute('aria-pressed', v.muted);
+  reel.classList.toggle('playing', !v.paused);
 }, true);
 root.addEventListener('input', (e) => {
   if (!e.target.matches('.v-seek')) return;
-  const v = e.target.closest('.screen').querySelector('video');
+  const v = e.target.closest('.reel').querySelector('video');
   if (v.duration) v.currentTime = (e.target.value / 1000) * v.duration;
 });
-root.addEventListener('click', (e) => { if (e.target.matches('.screen video')) videoAction('v-play', e.target); });
+root.addEventListener('click', (e) => { if (e.target.matches('.reel video')) videoAction('v-play', e.target); });
 let videoWatch;
 function watchVideos() {
   videoWatch?.disconnect();
   videoWatch = new IntersectionObserver((entries) => entries.forEach((x) => { if (!x.isIntersecting && !document.fullscreenElement) x.target.pause(); }), { threshold: 0.2 });
   root.querySelectorAll('main video').forEach((v) => videoWatch.observe(v));
 }
-// A silent preview while the pointer rests on a small phone; nothing is downloaded before that.
+// A silent preview while the pointer rests on a card; nothing is downloaded before that.
 for (const [type, on] of [['pointerover', true], ['pointerout', false]]) root.addEventListener(type, (e) => {
   const b = e.target.closest?.('.v-open');
   if (!b || b.contains(e.relatedTarget) || e.pointerType !== 'mouse' || !moving()) return;
@@ -483,7 +498,8 @@ root.addEventListener('click', async (e) => {
   if (action === 'car') { const car = el.closest('.card-media').querySelector('.car'); car.scrollBy({ left: +el.dataset.d * car.clientWidth, behavior: moving() ? 'smooth' : 'auto' }); }
   if (action === 'row') { const track = el.closest('.block').querySelector('.track'); track.scrollBy({ left: +el.dataset.d * track.clientWidth, behavior: moving() ? 'smooth' : 'auto' }); }
   if (action === 'zoom') lightbox(el.closest('[data-gallery]'), +i);
-  if (action === 'v-open') openVideo(+id, +el.dataset.v);
+  if (action === 'v-open') openVideo(+id);
+  if (action === 'v-step') el.closest('dialog').step(+el.dataset.d);
   if (action === 'v-play' || action === 'v-mute' || action === 'v-full') videoAction(action, el);
   if (action === 'view') { const q = { ...ctx.query }; if (q.view === 'map' || ctx.path === 'xerite') delete q.view; else q.view = 'map'; go(href(ctx.lang, 'elanlar', q)); }
   if (action === 'draw') {

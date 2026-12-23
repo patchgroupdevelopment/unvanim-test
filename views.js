@@ -51,6 +51,7 @@ Object.assign(icon, {
   doc: svg('<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7"/>'),
   pin: svg('<path d="M12 21c-4-4.500-6-7.800-6-11a6 6 0 0 1 12 0c0 3.200-2 6.500-6 11z"/><circle cx="12" cy="10" r="2.200"/>'),
   check: svg('<path d="M4 12.500l5 5L20 6.500"/>'),
+  x: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
 });
 const TYPE_ICON = {
   menzil: icon.build, ev: icon.sale,
@@ -62,12 +63,9 @@ const TYPE_ICON = {
 };
 export const LOGO = '<svg class="mark" viewBox="0 0 92.9 84.2" aria-hidden="true"><path d="M24.456,2.000 L30.706,2.000 L8.250,42.100 L8.250,56.800 L2.000,47.800 L2.000,42.100 Z M37.156,2.000 L43.406,2.000 L20.950,42.100 L20.950,75.088 L14.700,66.088 L14.700,42.100 Z M49.856,2.000 L56.106,2.000 L33.650,42.100 L33.650,82.200 L27.400,82.200 L27.400,42.100 Z M62.556,2.000 L68.806,2.000 L46.350,42.100 L46.350,82.200 L40.100,82.200 L40.100,42.100 Z M84.650,42.100 L90.900,42.100 L71.850,8.082 L68.725,13.663 Z M71.950,42.100 L78.200,42.100 L65.500,19.421 L62.375,25.002 Z M59.250,42.100 L65.500,42.100 L59.150,30.761 L56.025,36.341 Z"/></svg>';
 
-/* ---------- phone frame and video ---------- */
+/* ---------- video ---------- */
 const poster = (n) => 300 + n;
-// Drawn with CSS only; the screen keeps the 9:16 of the reels.
-export function phone(inner, cls = '') {
-  return `<div class="phone ${cls}"><i class="side a" aria-hidden="true"></i><i class="side b" aria-hidden="true"></i><i class="side c" aria-hidden="true"></i><div class="screen">${inner}<span class="cam" aria-hidden="true"></span></div></div>`;
-}
+const SECONDS = { 1: 29, 2: 25, 3: 26, 4: 27, 5: 27, 6: 25, 7: 53 };
 export function player(ctx, n, title, eager) {
   const T = tr(ctx.lang);
   // the poster is also the background, so nothing turns black before the first frame is drawn
@@ -79,10 +77,18 @@ export function player(ctx, n, title, eager) {
 <button type="button" data-action="v-full" aria-label="${T('Tam ekran', 'Во весь экран')}">${icon.full}</button></div>`;
 }
 const videoCard = (ctx, l) => {
-  const T = tr(ctx.lang), title = listingTitle(ctx.lang, l);
-  return `<article class="vcard">${phone(`<button type="button" class="v-open" data-action="v-open" data-id="${l.id}" data-v="${l.video}" aria-label="${T('Videoya bax', 'Смотреть видео')}: ${esc(title)}">${photo(ctx, poster(l.video), title, false, '(max-width:760px) 60vw, 220px')}<span class="v-badge">${icon.play}</span></button>`, 'small')}
+  const T = tr(ctx.lang), title = listingTitle(ctx.lang, l), s = SECONDS[l.video];
+  return `<article class="vcard"><button type="button" class="reel v-open" data-action="v-open" data-id="${l.id}" data-v="${l.video}" aria-label="${T('Videoya bax', 'Смотреть видео')}: ${esc(title)}">${photo(ctx, poster(l.video), title, false, '(max-width:767px) 44vw, 230px')}<span class="v-badge">${icon.play}${s ? `<span>${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</span>` : ''}</span></button>
 <a href="${ctx.href(ctx.lang, listingPath(l))}"><b>${money(ctx.lang, l.price, l.deal)}</b><span>${esc(where(ctx, l))}</span></a></article>`;
 };
+// Every active listing with a video, in the order of the home row; the video window steps through it.
+export const videoList = (ctx) => active(ctx).filter((l) => l.video).sort((a, b) => a.id - b.id);
+export function videoWindow(ctx, l) {
+  const T = tr(ctx.lang), nav = (d, i, t) => `<button type="button" class="round vm-${d < 0 ? 'prev' : 'next'}" data-action="v-step" data-d="${d}" aria-label="${t}">${i}</button>`;
+  return `<button type="button" class="round vm-close" data-action="close-dialog" aria-label="${T('Bağla', 'Закрыть')}">${icon.x}</button>
+<div class="reel">${player(ctx, l.video, listingTitle(ctx.lang, l), true)}</div>
+<div class="vm-foot">${nav(-1, icon.left, T('Əvvəlki video', 'Предыдущее видео'))}<a href="${ctx.href(ctx.lang, listingPath(l))}"><b>${money(ctx.lang, l.price, l.deal)}</b><span>${esc(where(ctx, l))}</span><em>${T('Elana bax', 'Открыть объявление')}</em></a>${nav(1, icon.right, T('Növbəti video', 'Следующее видео'))}</div>`;
+}
 const where = (ctx, l) => `${typeName(ctx.lang, l.type)} · ${l.place ? pick(ctx.lang, l.place).replace(/\.$/, '') : district(l.district)?.[ctx.lang]}`;
 
 const opt = (v, text, cur) => `<option value="${esc(v)}"${String(cur ?? '') === String(v) ? ' selected' : ''}>${esc(text)}</option>`;
@@ -278,7 +284,7 @@ function listing(ctx, id) {
   const history = l.history?.length > 1 ? `<section class="panel"><h2>${T('Qiymət tarixçəsi', 'История цены')}</h2><table class="facts">${l.history.map((h) => `<tr><th>${date(h.at)}</th><td>${num(h.price)} ₼</td></tr>`).join('')}</table></section>` : '';
   const fav = ctx.user?.fav?.includes(l.id);
   const tour = l.video && MEDIA[poster(l.video)] ? `<section class="tour" aria-label="${T('Video tur', 'Видеотур')}">
-<div class="tour-phone">${phone(player(ctx, l.video, title))}</div>
+<div class="reel">${player(ctx, l.video, title)}</div>
 <div class="tour-info"><h2>${T('Video tur', 'Видеотур')}</h2><p class="tour-title">${esc(title)}</p>${keys('tour-keys')}
 <p class="price"><b>${money(ctx.lang, l.price, l.deal)}</b></p>
 ${l.status === 'active' ? `<p class="tour-actions"><a class="btn primary" data-tap="call" data-id="${l.id}" href="tel:${l.poster.phone}">${icon.phone}${T('Zəng et', 'Позвонить')}</a><a class="btn wa" data-tap="wa" data-id="${l.id}" href="${waLink(ctx, l)}" target="_blank" rel="noopener">${icon.wa}WhatsApp</a></p>` : ''}</div></section>` : '';
