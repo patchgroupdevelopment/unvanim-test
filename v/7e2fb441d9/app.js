@@ -39,7 +39,7 @@ function route() {
 
 function context() {
   if (boot) {
-    const ctx = { ...route(), href, asset: '/', geo, api: true, user: user(), me, mine: [], data: server, videoMaker: true, ...state };
+    const ctx = { ...route(), href, asset: '/', geo, api: true, user: user(), me, mine: [], data: server, ...state };
     ctx.routes = { 'elan-ver': () => postPage(ctx), kabinet: () => account.cabinet(ctx), 'daxil-ol': () => account.loginPage(ctx), idxal: () => account.importPage(ctx), admin: () => account.adminPage(ctx) };
     return ctx;
   }
@@ -73,7 +73,8 @@ function show(keepScroll) {
   lastPath = path;
   setupMaps();
   onScroll(); watchVideos();
-  root.querySelectorAll('[data-action="video"]').forEach((b) => (b.hidden = !ctx.videoMaker));
+  // Only the listing's owner and the admin make a video from it.
+  root.querySelectorAll('[data-action="video"]').forEach((b) => (b.hidden = !(ctx.me?.admin || ctx.me?.own?.includes(+b.dataset.id))));
 }
 function showFailed() {
   ctx = context();

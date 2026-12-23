@@ -1,5 +1,5 @@
 // Listing bot. Rule based, no AI. Pure: the same code runs in the browser and on the server.
-import { isLand } from './core.js';
+import { bakuDay, isLand } from './core.js';
 
 export const DEFAULTS = { perDay: 5, expireDays: 30, queueLow: 0.35, queueHigh: 3, rejectLow: 0.1, rejectHigh: 10, textSame: 0.85 };
 export const BANNED = ['kazino', 'mərc', 'narkotik', 'porno', 'escort', 'intim', 'kredit kartı satılır', 'казино', 'ставки', 'наркот', 'порно', 'эскорт', 'интим'];
@@ -134,8 +134,8 @@ export function check(l, { existing = [], blocked = [], cfg = DEFAULTS, now = ne
     else if (ratio < cfg.queueLow || ratio > cfg.queueHigh) review.push('priceOdd');
   }
   const others = existing.filter((o) => o.id !== l.id);
-  const day = now.toISOString().slice(0, 10);
-  if (phone && others.filter((o) => o.poster?.phone === phone && o.created?.slice(0, 10) === day).length >= cfg.perDay) reject.push('limit');
+  const day = bakuDay(now);
+  if (phone && others.filter((o) => o.poster?.phone === phone && o.created && bakuDay(o.created) === day).length >= cfg.perDay) reject.push('limit');
   for (const o of others) {
     const samePhoto = (l.hashes ?? []).some((h) => (o.hashes ?? []).some((g) => hashDistance(h, g) <= 5));
     const sameText = textSimilarity(l.text, o.text) >= cfg.textSame;
@@ -150,5 +150,5 @@ export function check(l, { existing = [], blocked = [], cfg = DEFAULTS, now = ne
   return { outcome: 'publish', reasons: [] };
 }
 
-export const expiresAt = (iso, cfg = DEFAULTS) => new Date(Date.parse(iso) + cfg.expireDays * 864e5).toISOString().slice(0, 10);
-export const isExpired = (l, now = new Date(), cfg = DEFAULTS) => !l.demo && expiresAt(l.updated || l.created, cfg) < now.toISOString().slice(0, 10);
+export const expiresAt = (iso, cfg = DEFAULTS) => new Date(Date.parse(bakuDay(iso)) + cfg.expireDays * 864e5).toISOString().slice(0, 10);
+export const isExpired = (l, now = new Date(), cfg = DEFAULTS) => !l.demo && expiresAt(l.updated || l.created, cfg) < bakuDay(now);

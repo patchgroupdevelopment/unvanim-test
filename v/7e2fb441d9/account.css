@@ -19,6 +19,7 @@ dialog.modal label span{overflow-wrap:anywhere}
 /* Admin panel: made for a phone first. */
 .tab-pick{display:none}
 .panel-tabs{flex-wrap:wrap;overflow:visible}
+.counts,.period{font-variant-numeric:proportional-nums}
 .counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:20px}
 .count{display:flex;flex-direction:column;gap:2px;padding:18px 20px;border:1px solid var(--line);border-radius:18px;text-decoration:none;color:inherit}
 .count b{font-size:2rem;line-height:1.15;font-weight:600}.count span{color:var(--soft)}.count.on{border-color:var(--blue)}.count.on b{color:var(--blue)}

@@ -91,6 +91,8 @@ input[type=checkbox],input[type=radio]{width:18px;height:18px;min-height:0;accen
  .hdr.inner:not(.open) .pill,.hdr.scrolled:not(.open) .pill{max-width:calc(100% - 520px)}
  .hdr.inner:not(.open) .pill-small b~b,.hdr.scrolled:not(.open) .pill-small b~b,.hdr .pill-small i{display:none}
 }
+/* The Russian labels are longer: small tablets show the mark without the name. */
+@media(min-width:768px) and (max-width:899px){html:lang(ru) .hdr .brand span{display:none}}
 @media(max-width:767px){
  :root{--head:68px}
  .hdr{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#fff}

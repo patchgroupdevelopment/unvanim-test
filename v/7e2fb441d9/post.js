@@ -1,5 +1,5 @@
 // Four-step posting flow and the device-local "my listings" page.
-import { esc, tr, num, label, money, typeName, district, DISTRICTS, TYPES, DOCS, REPAIRS, PURPOSES, UTIL, listingTitle, listingPath, slugify } from './core.js';
+import { bakuDay, esc, tr, num, label, money, typeName, district, DISTRICTS, TYPES, DOCS, REPAIRS, PURPOSES, UTIL, listingTitle, listingPath, slugify } from './core.js';
 import { check, message, formErrors, normalisePhone, isExpired, ownFields, answer, answerText, PHONE_EXAMPLE, HAS_FLOOR, HAS_ROOMS, HAS_BUILD } from './rules.js';
 import { photo, icon, TYPE_ICON, emptyBox, head } from './views.js';
 
@@ -94,7 +94,7 @@ export function submitLocal(ctx) {
   const existing = ctx.data.listings;
   const res = check(listing, { existing });
   if (res.outcome === 'return') return res;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = bakuDay();
   const old = ctx.mine.find((m) => m.id === listing.id);
   const item = { ...listing, id: listing.id ?? Math.max(9000, ...ctx.mine.map((m) => m.id)) + 1, created: old?.created ?? today, updated: today, local: true, checked: res.outcome === 'publish', demo: false, status: res.outcome === 'publish' ? 'active' : 'review', reasons: res.reasons, priceOld: old && listing.price < old.price ? old.price : old?.priceOld ?? null, draft: { ...ctx.draft, step: 0 } };
   item.history = [...(old?.history ?? []), ...(old?.price === item.price ? [] : [{ at: today, price: item.price }])];
