@@ -39,14 +39,14 @@ function caption(g, l, lang) {
   g.font = '500 40px "UV Text", sans-serif';
   const y = lines(g, listingTitle(lang, l), 48, H - 232, W - 96, 52);
   g.fillStyle = '#dbe7ff'; g.font = '400 34px "UV Text", sans-serif'; g.fillText(`${district(l.district)?.[lang] ?? ''} · ${sizeText(lang, l)} · №${l.id}`, 48, y + 8);
-  g.fillStyle = '#fff'; g.font = '700 38px "UV Text", sans-serif'; g.fillText('Unvanim.az', 48, 86);
+  g.fillStyle = '#fff'; g.font = '700 38px "UV Text", sans-serif'; g.fillText('Ünvanim.az', 48, 86);
 }
 function endCard(g, l, lang) {
   g.fillStyle = '#0e2946'; g.fillRect(0, 0, W, H);
   g.textAlign = 'center';
   g.fillStyle = '#a9c4ff'; g.beginPath(); g.arc(W / 2, 500, 130, Math.PI, 0); g.fill();
   g.fillStyle = '#1143fc'; g.fillRect(W / 2 - 180, 500, 360, 6); g.fillRect(W / 2 - 110, 524, 220, 4);
-  g.fillStyle = '#fff'; g.font = '700 92px "UV Text", sans-serif'; g.fillText('Unvanim.az', W / 2, 690);
+  g.fillStyle = '#fff'; g.font = '700 92px "UV Text", sans-serif'; g.fillText('Ünvanim.az', W / 2, 690);
   g.font = '400 38px "UV Text", sans-serif'; g.fillText(tr(lang)('Pulsuz əmlak elanları', 'Бесплатные объявления о недвижимости'), W / 2, 760);
   g.fillStyle = '#dbe7ff'; g.fillText(`${tr(lang)('Elan', 'Объявление')} №${l.id}`, W / 2, 830);
   g.textAlign = 'left';

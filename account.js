@@ -1,7 +1,7 @@
 // Server-only screens: sign-in, my listings, agency import, admin panel, video and report dialogs.
 import { esc, tr, money, date, label, district, DISTRICTS, COMPLEX_STATUS, listingTitle, listingPath, slugify } from './core.js';
 import { message, isExpired } from './rules.js';
-import { photo } from './views.js';
+import { photo, icon, head, emptyBox } from './views.js';
 import { preparePhoto, blank } from './post.js';
 import { readXlsx, writeXlsx, HEADERS } from './xlsx.js';
 import { makeVideo, still, videoType, postText } from './video.js';
@@ -32,25 +32,25 @@ export async function load(path, me) {
   if (path === 'admin') state.admin = me?.admin ? await api('admin') : null;
 }
 
-const page = (title, html) => ({ title: `${title} — Unvanim.az`, desc: '', private: true, html: `<header class="page-head"><h1>${esc(title)}</h1></header>${html}` });
+const page = (title, html) => ({ title: `${title} — Ünvanim.az`, desc: '', private: true, html: `${head(title)}${html}` });
 const input = (name, text, attrs = '', value = '') => `<label><span>${text}</span><input name="${name}" value="${esc(value)}" ${attrs}></label>`;
 const area = (name, text, value = '') => `<label class="wide"><span>${text}</span><textarea name="${name}" rows="3">${esc(value)}</textarea></label>`;
 const select = (name, text, pairs, cur) => `<label><span>${text}</span><select name="${name}">${pairs.map(([v, t]) => `<option value="${esc(v)}"${String(cur ?? '') === String(v) ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
 const btn = (action, text, id = '', cls = '') => `<button type="button" class="btn ${cls}" data-acc="${action}" data-id="${esc(id)}">${text}</button>`;
-const needSignIn = (ctx, title) => { const T = tr(ctx.lang); return page(title, `<div class="empty"><p>${T('Bu səhifə üçün hesaba daxil olun.', 'Войдите, чтобы открыть эту страницу.')}</p><a class="btn primary" href="${ctx.href(ctx.lang, 'daxil-ol')}">${T('Daxil ol', 'Войти')}</a></div>`); };
+const needSignIn = (ctx, title) => { const T = tr(ctx.lang); return page(title, emptyBox(icon.user, T('Elanlarınız, onların statistikası və düzəliş düymələri hesabınızdadır.', 'Ваши объявления, их статистика и кнопки для изменений находятся в аккаунте.'), `<a class="btn primary" href="${ctx.href(ctx.lang, 'daxil-ol')}">${T('Daxil ol', 'Войти')}</a><a class="btn" href="${ctx.href(ctx.lang, 'daxil-ol', { new: 1 })}">${T('Pulsuz hesab yarat', 'Создать аккаунт')}</a>`, T('Bu səhifə üçün hesaba daxil olun', 'Войдите, чтобы открыть эту страницу'))); };
 
 /* ---------- sign-in ---------- */
 export function loginPage(ctx) {
   const T = tr(ctx.lang);
-  if (ctx.me) return page(T('Hesab', 'Аккаунт'), `<p>${esc(ctx.me.name)} · ${esc(ctx.me.email)}</p><p class="actions"><a class="btn primary" href="${ctx.href(ctx.lang, 'kabinet')}">${T('Mənim elanlarım', 'Мои объявления')}</a>${ctx.me.admin ? `<a class="btn" href="${ctx.href(ctx.lang, 'admin')}">${T('Admin panel', 'Админ-панель')}</a>` : ''}${btn('logout', T('Çıxış', 'Выйти'))}</p>`);
+  if (ctx.me) return page(T('Hesab', 'Аккаунт'), `<section class="acc"><span class="logo big" aria-hidden="true">${esc([...ctx.me.name][0] ?? '')}</span><h2>${esc(ctx.me.name)}</h2><p class="meta">${esc(ctx.me.email)}</p><nav class="acc-links"><a href="${ctx.href(ctx.lang, 'kabinet')}">${icon.sale}<span>${T('Mənim elanlarım', 'Мои объявления')}</span>${icon.right}</a><a href="${ctx.href(ctx.lang, 'secilmisler')}">${icon.heart}<span>${T('Seçilmişlər və axtarışlar', 'Избранное и поиски')}</span>${icon.right}</a><a href="${ctx.href(ctx.lang, 'elan-ver')}">${icon.plus}<span>${T('Pulsuz elan ver', 'Подать бесплатно')}</span>${icon.right}</a>${ctx.me.admin ? `<a href="${ctx.href(ctx.lang, 'admin')}">${icon.shield}<span>${T('Admin panel', 'Админ-панель')}</span>${icon.right}</a>` : ''}</nav>${btn('logout', T('Çıxış', 'Выйти'))}</section>`);
   const creating = ctx.query.new === '1', agency = creating && ctx.query.kind === 'agency', q = { ...(ctx.query.next ? { next: ctx.query.next } : {}) };
   const tabs = `<nav class="tabs"><a href="${ctx.href(ctx.lang, 'daxil-ol', q)}"${creating ? '' : ' aria-current="page"'}>${T('Daxil ol', 'Вход')}</a><a href="${ctx.href(ctx.lang, 'daxil-ol', { ...q, new: 1 })}"${creating && !agency ? ' aria-current="page"' : ''}>${T('Yeni hesab', 'Новый аккаунт')}</a><a href="${ctx.href(ctx.lang, 'daxil-ol', { ...q, new: 1, kind: 'agency' })}"${agency ? ' aria-current="page"' : ''}>${T('Agentlik hesabı', 'Аккаунт агентства')}</a></nav>`;
-  return page(creating ? T('Pulsuz hesab', 'Бесплатный аккаунт') : T('Daxil ol', 'Войти'), `${tabs}<form class="post-form narrow" data-form="${creating ? 'register' : 'login'}"><div class="post-grid">
+  return page(creating ? T('Pulsuz hesab', 'Бесплатный аккаунт') : T('Daxil ol', 'Войти'), `<div class="auth">${tabs}<form class="post-form narrow" data-form="${creating ? 'register' : 'login'}"><div class="post-grid">
 ${creating ? input('name', T('Adınız', 'Ваше имя'), 'required autocomplete="name"') : ''}
 ${agency ? `<input type="hidden" name="kind" value="agency">${input('agencyName', T('Agentliyin adı', 'Название агентства'), 'required')}${input('phone', T('Agentliyin telefonu', 'Телефон агентства'), 'type="tel" required')}${select('district', T('Rayon', 'Район'), DISTRICTS.map((d) => [d.slug, d[ctx.lang]]))}` : ''}
 ${input('email', T('E-poçt', 'Эл. почта'), 'type="email" required autocomplete="email"')}
 ${input('password', T('Şifrə (ən azı 8 simvol)', 'Пароль (минимум 8 символов)'), `type="password" required minlength="8" autocomplete="${creating ? 'new' : 'current'}-password"`)}</div>
-<div class="post-nav">${app.boot.google ? `<a class="btn" href="/auth/google">${T('Google ilə daxil ol', 'Войти через Google')}</a>` : '<span></span>'}<button class="btn primary">${creating ? T('Hesab yarat', 'Создать') : T('Daxil ol', 'Войти')}</button></div></form>`);
+<div class="post-nav"><button class="btn primary">${creating ? T('Hesab yarat', 'Создать') : T('Daxil ol', 'Войти')}</button>${app.boot.google ? `<a class="btn" href="/auth/google">${T('Google ilə daxil ol', 'Войти через Google')}</a>` : ''}</div>${creating ? `<p class="meta">${T('Hesab yaratmaqla qaydaları qəbul edirsiniz.', 'Создавая аккаунт, вы принимаете правила.')} <a href="${ctx.href(ctx.lang, 'qaydalar')}">${T('Qaydalar', 'Правила')}</a></p>` : ''}</form></div>`);
 }
 
 /* ---------- my listings ---------- */
@@ -70,9 +70,9 @@ ${['review', 'returned'].includes(l.status) && l.reasons?.length ? `<p class="re
 <p class="stats"><span><b>${l.stats.views}</b> ${T('baxış', 'просмотров')}</span><span><b>${l.stats.wa}</b> WhatsApp</span><span><b>${l.stats.call}</b> ${T('zəng', 'звонков')}</span></p></div>
 <div class="mine-actions">${btn('edit', T('Redaktə et', 'Изменить'), l.id)}${['active', 'expired'].includes(l.status) ? btn('renew', T('Yenilə', 'Продлить'), l.id) : ''}${l.status === 'active' ? btn('done', l.deal === 'sale' ? T('Satıldı', 'Продано') : T('Kirayə verildi', 'Сдано'), l.id) : ''}${l.status !== 'closed' ? btn('close', T('Bağla', 'Закрыть'), l.id) : ''}</div></li>`;
   };
-  return page(title, `<p class="actions"><a class="btn primary" href="${ctx.href(ctx.lang, 'elan-ver')}">+ ${T('Yeni elan', 'Новое объявление')}</a>${agency || ctx.me.admin ? `<a class="btn" href="${ctx.href(ctx.lang, 'idxal')}">${T('Excel-dən idxal', 'Импорт из Excel')}</a>` : ''}${ctx.me.admin ? `<a class="btn" href="${ctx.href(ctx.lang, 'admin')}">${T('Admin panel', 'Админ-панель')}</a>` : ''}${btn('notify', T('Bildirişləri aç', 'Включить уведомления'))}<a class="btn" href="${ctx.href(ctx.lang, 'daxil-ol')}">${esc(ctx.me.name)}</a></p>
+  return page(title, `<p class="actions"><a class="btn primary" href="${ctx.href(ctx.lang, 'elan-ver')}">${icon.plus}${T('Yeni elan', 'Новое объявление')}</a>${agency || ctx.me.admin ? `<a class="btn" href="${ctx.href(ctx.lang, 'idxal')}">${T('Excel-dən idxal', 'Импорт из Excel')}</a>` : ''}${ctx.me.admin ? `<a class="btn" href="${ctx.href(ctx.lang, 'admin')}">${T('Admin panel', 'Админ-панель')}</a>` : ''}${btn('notify', `${icon.bell}${T('Bildirişləri aç', 'Включить уведомления')}`)}<a class="btn" href="${ctx.href(ctx.lang, 'daxil-ol')}">${icon.user}${esc(ctx.me.name)}</a></p>
 ${renew ? `<section class="result queue"><h2>№${renew.id}: ${T('hələ aktualdır?', 'ещё актуально?')}</h2><p>${esc(listingTitle(ctx.lang, renew))}</p><p>${btn('renew', T('Bəli, yenilə', 'Да, продлить'), renew.id, 'primary')} ${btn('done', renew.deal === 'sale' ? T('Satıldı', 'Продано') : T('Kirayə verildi', 'Сдано'), renew.id)}</p></section>` : ''}
-${listings.length ? `<ul class="mine">${listings.map(row).join('')}</ul>` : `<div class="empty"><p>${T('Hələ elanınız yoxdur.', 'У вас пока нет объявлений.')}</p></div>`}
+${listings.length ? `<ul class="mine">${listings.map(row).join('')}</ul>` : emptyBox(icon.sale, T('Verdiyiniz elanlar, onların vəziyyəti və baxış sayı burada olacaq.', 'Здесь будут ваши объявления, их статус и число просмотров.'), `<a class="btn primary" href="${ctx.href(ctx.lang, 'elan-ver')}">${T('Pulsuz elan ver', 'Подать бесплатно')}</a>`, T('Hələ elanınız yoxdur', 'У вас пока нет объявлений'))}
 ${agency ? `<section class="block"><h2>${esc(agency.name)}</h2><p><a href="${ctx.href(ctx.lang, 'agentlik/' + agency.id)}">${T('Agentliyin səhifəsi', 'Страница агентства')}</a> · ${agency.verified ? `<span class="tag checked">✓ ${T('Yoxlanılıb', 'Проверено')}</span>` : T('«Yoxlanılıb» nişanı admin yoxlamasından sonra verilir.', 'Значок «Проверено» появится после проверки администратором.')}</p>
 <h3>${T('Agentlər', 'Агенты')}</h3><ul class="near">${agents.map((a) => `<li><span>${esc(a.name)}</span><span class="meta">${esc(a.email)}</span></li>`).join('')}</ul>
 <form class="post-form" data-form="agent"><div class="post-grid">${input('name', T('Agentin adı', 'Имя агента'), 'required')}${input('email', T('E-poçt', 'Эл. почта'), 'type="email" required')}${input('password', T('Müvəqqəti şifrə', 'Временный пароль'), 'type="text" required minlength="8" autocomplete="off"')}</div><div class="post-nav"><span></span><button class="btn">${T('Agent əlavə et', 'Добавить агента')}</button></div></form></section>` : ''}`);
@@ -91,7 +91,7 @@ export function importPage(ctx) {
 <label class="upload wide"><span>${T('Şəkillər', 'Фото')}: ${Object.keys(im.photos).length}</span><input type="file" name="pictures" accept="image/*" multiple></label></div>
 <p class="form-error" role="status" id="import-progress"></p>
 <div class="post-nav">${btn('check-import', T('Yoxla (yadda saxlamır)', 'Проверить (без сохранения)'))}${r?.dry && count('return') < r.report.length ? btn('run-import', T('İdxal et', 'Импортировать'), '', 'primary') : '<span></span>'}</div></form>
-${r ? `<h2>${r.dry ? T('Yoxlama hesabatı', 'Отчёт проверки') : T('İdxal nəticəsi', 'Результат импорта')}</h2><p>✓ ${count('publish')} · ⏳ ${count('queue')} · ✕ ${count('return')}</p>
+${r ? `<h2>${r.dry ? T('Yoxlama hesabatı', 'Отчёт проверки') : T('İdxal nəticəsi', 'Результат импорта')}</h2><p class="badges"><span class="tag st-active">${outcome.publish[r.dry ? 0 : 1]}: ${count('publish')}</span><span class="tag st-review">${outcome.queue[r.dry ? 0 : 1]}: ${count('queue')}</span><span class="tag st-returned">${outcome.return[r.dry ? 0 : 1]}: ${count('return')}</span></p>
 <div class="scroll-x"><table class="rep"><tr><th>${T('Sətir', 'Строка')}</th><th>№</th><th>${T('Nəticə', 'Итог')}</th><th>${T('Səbəb', 'Причина')}</th></tr>${r.report.map((x) => `<tr><td>${x.row}</td><td>${esc(x.no)}</td><td><span class="tag ${outcome[x.outcome][2]}">${outcome[x.outcome][r.dry ? 0 : 1]}</span></td><td>${x.errors.map((e) => esc(e[ctx.lang])).join(' ')}</td></tr>`).join('')}</table></div>` : ''}`);
 }
 
@@ -114,7 +114,7 @@ export function adminPage(ctx) {
   const badge = { queue: a.queue.length, reports: a.reports.length };
   const link = (l) => `<a href="${ctx.href(ctx.lang, listingPath(l))}">${esc(listingTitle(ctx.lang, l))}</a>`;
   const row = (l, actions) => `<li><span class="thumb">${photo(ctx, l.photos?.[0], '')}</span><div class="grow"><strong>${['active', 'sold', 'rented', 'expired'].includes(l.status) ? link(l) : esc(listingTitle(ctx.lang, l))}</strong><span class="meta">№${l.id} · ${money(ctx.lang, l.price, l.deal)} · ${esc(l.poster.name)} · ${esc(l.poster.phone)}</span><span class="tag st-${l.status}">${label(ctx.lang, STATUS, l.status)}</span>${l.reasons?.length ? `<p class="reason">${reasons(ctx, l)}</p>` : ''}${l.status === 'review' && l.text ? `<p class="meta">${esc(l.text.slice(0, 300))}</p>` : ''}</div><div class="mine-actions">${actions}</div></li>`;
-  const list = (items, empty) => (items.length ? `<ul class="mine">${items.join('')}</ul>` : `<div class="empty"><p>${empty}</p></div>`);
+  const list = (items, empty) => (items.length ? `<ul class="mine">${items.join('')}</ul>` : emptyBox(icon.check, empty));
   const views = {
     queue: () => list(a.queue.map((l) => row(l, `${btn('approve', T('Yayımla', 'Опубликовать'), l.id, 'primary')}${btn('return', T('Qaytar', 'Вернуть'), l.id)}${btn('block', T('Nömrəni blokla', 'Заблокировать номер'), l.poster.phone)}`)), T('Növbə boşdur.', 'Очередь пуста.')),
     reports: () => list(a.reports.map((r) => { const l = a.listings.find((x) => x.id === r.listing_id); return `<li><div class="grow"><strong>№${r.listing_id} ${l ? link(l) : ''}</strong><p class="reason">${esc(r.reason)}</p></div><div class="mine-actions">${btn('report-done', T('Baxıldı', 'Рассмотрено'), r.id)}${btn('close-listing', T('Elanı bağla', 'Закрыть объявление'), r.listing_id)}</div></li>`; }), T('Şikayət yoxdur.', 'Жалоб нет.')),
@@ -141,7 +141,7 @@ function dialog(html) {
   document.querySelector('dialog.modal')?.remove();
   const d = document.createElement('dialog');
   d.className = 'modal';
-  d.innerHTML = `<button type="button" class="x" aria-label="✕">✕</button>${html}`;
+  d.innerHTML = `<button type="button" class="x" aria-label="${tr(app.ctx().lang)('Bağla', 'Закрыть')}">${icon.x}</button>${html}`;
   document.body.append(d);
   d.addEventListener('click', (e) => { if (e.target === d || e.target.closest('.x')) d.close(); });
   d.addEventListener('close', () => d.remove());

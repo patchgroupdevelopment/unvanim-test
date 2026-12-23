@@ -1,10 +1,11 @@
 // Browser entry. Static test build: hash routes and device storage. With the server (a #boot tag
 // is present): real addresses, data from the API, accounts from account.js.
 import { esc, tr, makeHref, num, listingPath } from './core.js';
-import { render, layout, videoList, videoWindow } from './views.js';
+import { render, layout, videoList, videoWindow, failed } from './views.js';
 import { MEDIA } from './media.js';
 import * as geo from './geo.js';
-import { postPage, cabinetPage, submitLocal, preparePhoto, blank } from './post.js';
+import { postPage, cabinetPage, submitLocal, preparePhoto, blank, stepErrors, stepOf } from './post.js';
+import { message } from './rules.js';
 import { mortgage, parsePoly, filterListings } from './logic.js';
 
 const store = {
@@ -24,7 +25,7 @@ async function refresh() {
   server = data; me = user;
   if (boot) await account.load(route().path, me);
 }
-const state = { draft: { ...blank(), ...store.get('draft', {}) }, result: null, formError: '', filtersOpen: false };
+const state = { draft: { ...blank(), ...store.get('draft', {}) }, result: null, formError: '', errors: [], filtersOpen: false };
 const user = () => ({ fav: store.get('fav', []), cmp: store.get('cmp', []), searches: store.get('searches', []) });
 
 function route() {
@@ -66,17 +67,23 @@ function show(keepScroll) {
   store.set('lang', ctx.lang);
   const path = ctx.lang + '/' + ctx.path;
   if (!keepScroll && path !== lastPath) scrollTo(0, 0);
-  else { scrollTo(0, scroll); if (focus) root.querySelector(`main [name="${focus}"]`)?.focus({ preventScroll: true }); }
+  else { scrollTo(0, scroll); if (focus) (root.querySelector(`main [name="${focus}"]:checked`) ?? root.querySelector(`main [name="${focus}"]`))?.focus({ preventScroll: true }); }
   lastPath = path;
   setupMaps();
   onScroll(); watchVideos();
   root.querySelectorAll('[data-action="video"]').forEach((b) => (b.hidden = !ctx.videoMaker));
 }
+function showFailed() {
+  ctx = context();
+  cleanupMaps(); dropVideos(root);
+  root.innerHTML = layout(ctx, failed(ctx));
+  scrollTo(0, 0);
+}
 async function navigate() {
-  state.filtersOpen = false; state.formError = '';
+  state.filtersOpen = false; state.formError = ''; state.errors = [];
   if (route().path !== 'elan-ver') state.result = null;
   if (boot) {
-    await account.load(route().path, me);
+    try { await account.load(route().path, me); } catch (e) { return e.status === 401 || e.status === 403 ? show() : showFailed(); }
     // A page opened from inside the site never reaches the server, so the view is counted here.
     const id = route().path.match(/^elan\/(\d+)/)?.[1];
     if (id && !me?.admin) fetch('/api/tap', { method: 'POST', body: JSON.stringify({ id: +id, kind: 'view' }) });
@@ -325,14 +332,18 @@ function openVideo(id) {
   d.addEventListener('close', () => { dropVideos(d); d.remove(); });
 }
 const video = (e) => (e.target.tagName === 'VIDEO' ? e.target.closest('.reel') : null);
-for (const type of ['play', 'pause', 'ended', 'volumechange', 'timeupdate']) root.addEventListener(type, (e) => {
+for (const type of ['play', 'playing', 'waiting', 'pause', 'ended', 'error', 'volumechange', 'timeupdate']) root.addEventListener(type, (e) => {
   const reel = video(e);
   if (!reel || !reel.querySelector('.v-bar')) return;
   const v = e.target;
   if (type === 'play') root.querySelectorAll('video').forEach((o) => { if (o !== v) o.pause(); });
   if (type === 'timeupdate') { if (v.duration) reel.querySelector('.v-seek').value = Math.round((v.currentTime / v.duration) * 1000); return; }
   if (type === 'volumechange') reel.querySelector('.v-mute').setAttribute('aria-pressed', v.muted);
-  reel.classList.toggle('playing', !v.paused);
+  // 'play' only means it was asked for; the pause icon waits for the first real frame
+  if (type === 'volumechange') return;
+  const on = type === 'playing' && !v.paused;
+  reel.classList.toggle('playing', on);
+  reel.classList.toggle('busy', !on && !v.paused && type !== 'error' && type !== 'ended');
 }, true);
 root.addEventListener('input', (e) => {
   if (!e.target.matches('.v-seek')) return;
@@ -371,7 +382,7 @@ function saveDraft() {
 function readPost(form) {
   const f = state.draft;
   for (const el of form.elements) {
-    if (!el.name || el.type === 'file') continue;
+    if (!el.name || el.type === 'file' || (el.type === 'radio' && !el.checked)) continue;
     const v = el.type === 'checkbox' ? el.checked : el.value;
     if (el.name.startsWith('util_')) f.land[el.name.slice(5)] = v;
     else if (el.name === 'purpose') f.land.purpose = v;
@@ -379,15 +390,18 @@ function readPost(form) {
   }
   saveDraft();
 }
-function stepError(step) {
-  const f = state.draft, T = tr(ctx.lang);
-  const need = [
-    [[f.type, T('Növü seçin.', 'Выберите тип.')], [f.district, T('Rayonu seçin.', 'Выберите район.')], [f.address.trim().length >= 5, T('Ünvanı yazın (ən azı 5 hərf).', 'Укажите адрес (минимум 5 символов).')]],
-    [[+f.price > 0, T('Qiyməti yazın.', 'Укажите цену.')], [+(f.type === 'torpaq' ? f.sot : f.area) > 0, T('Sahəni yazın.', 'Укажите площадь.')], [!['menzil', 'ev', 'bag'].includes(f.type) || +f.rooms > 0, T('Otaq sayını yazın.', 'Укажите число комнат.')]],
-    [[f.photos.length, T('Ən azı 1 şəkil əlavə edin.', 'Добавьте хотя бы 1 фото.')]],
-    [[f.agree, T('Qaydalarla razılığı işarələyin.', 'Отметьте согласие с правилами.')]],
-  ][step];
-  return need.find(([ok]) => !ok)?.[1] ?? '';
+// Marks what is wrong on a step; true when the step is complete.
+function stepOk(step) {
+  state.errors = stepErrors(state.draft, ctx, step);
+  state.formError = state.errors.length ? message(ctx.lang, state.errors[0]) : '';
+  return !state.errors.length;
+}
+function toFirstError() {
+  const el = root.querySelector('main [aria-invalid], main .bad');
+  if (!el) return;
+  const y = el.getBoundingClientRect().top + scrollY - innerHeight / 3;
+  scrollTo({ top: Math.max(0, y), behavior: moving() ? 'smooth' : 'auto' });
+  (el.matches('input, select, textarea') ? el : el.querySelector('input'))?.focus({ preventScroll: true });
 }
 
 async function submit() {
@@ -417,9 +431,8 @@ root.addEventListener('submit', async (e) => {
     go(next);
   } else if (form.dataset.form === 'post') {
     readPost(form);
-    const error = stepError(state.draft.step);
-    state.formError = error; state.result = null;
-    if (error) return show(true);
+    state.result = null;
+    if (!stepOk(state.draft.step)) { show(true); return toFirstError(); }
     if (state.draft.step < 3) { state.draft.step++; saveDraft(); show(true); scrollTo(0, 0); } else await submit();
   }
 });
@@ -449,9 +462,11 @@ root.addEventListener('change', async (e) => {
         try { const p = await preparePhoto(file); state.draft.photos.push(p.url); state.draft.hashes.push(p.hash); }
         catch { toast(tr(ctx.lang)('Bu fayl açılmadı.', 'Не удалось открыть файл.')); }
       }
-      state.formError = ''; saveDraft(); show(true);
+      state.formError = ''; state.errors = []; saveDraft(); show(true);
     } else {
       readPost(form);
+      // Clears the mark in place: drawing the page again here would swallow a click on the button.
+      if (state.errors.length) { const box = e.target.closest('label, fieldset'); box?.classList.remove('bad'); e.target.removeAttribute('aria-invalid'); box?.querySelector('.err')?.remove(); state.errors = []; state.formError = ''; root.querySelector('.form-error').textContent = ''; }
       if (['type', 'kind', 'deal', 'district'].includes(e.target.name)) show(true);
     }
   }
@@ -485,6 +500,7 @@ root.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-action]');
   if (!el) return;
   const T = tr(ctx.lang), { action, id, i } = el.dataset;
+  if (action === 'retry') { try { if (boot) await refresh(); await navigate(); } catch { showFailed(); } return; }
   if (action === 'skip') { e.preventDefault(); root.querySelector('main').focus(); }
   if (action === 'fav') { toggle('fav', +id); show(true); }
   if (action === 'compare') { if (!toggle('cmp', +id, 3)) { el.checked = false; return toast(T('Ən çoxu 3 elan müqayisə olunur.', 'Можно сравнить не более 3 объявлений.')); } show(true); }
@@ -532,10 +548,17 @@ root.addEventListener('click', async (e) => {
 
 function postAction(action, { i, id }) {
   const f = state.draft, n = +i;
-  state.formError = '';
+  const returned = state.result?.outcome === 'return' ? state.result.reasons : [];
+  state.formError = ''; state.errors = [];
   const swap = (a, b) => { if (b < 0 || b >= f.photos.length) return; for (const k of ['photos', 'hashes']) [f[k][a], f[k][b]] = [f[k][b], f[k][a]]; };
-  if (action === 'back') f.step = Math.max(0, f.step - 1);
-  if (action === 'goto') { f.step = n; state.result = null; }
+  if (action === 'back') { f.step = Math.max(0, f.step - 1); saveDraft(); show(true); return scrollTo(0, 0); }
+  if (action === 'goto') {
+    // Going ahead is only possible over finished steps.
+    const stop = [...Array(n).keys()].find((k) => k >= f.step && !stepOk(k));
+    f.step = stop ?? n; state.result = null;
+    if (stop == null) state.errors = returned.filter((c) => stepOf(c) === n);
+    saveDraft(); show(true); return stop == null && !state.errors.length ? scrollTo(0, 0) : toFirstError();
+  }
   if (action === 'left') swap(n, n - 1);
   if (action === 'right') swap(n, n + 1);
   if (action === 'cover') for (const k of ['photos', 'hashes']) f[k].unshift(...f[k].splice(n, 1));
@@ -556,9 +579,10 @@ function postAction(action, { i, id }) {
 
 // Removing a map that is still loading rejects its own requests; that is not an error.
 addEventListener('unhandledrejection', (e) => { if (e.reason?.name === 'AbortError' || /aborted/.test(e.reason?.message ?? '')) e.preventDefault(); });
+let down = false;
 if (boot) {
-  await refresh();
+  try { await refresh(); } catch { down = true; server ??= { listings: [], agencies: [], complexes: [], developers: [] }; }
   account.init({ boot, ctx: () => ctx, show, refresh, toast, saveDraft, go: (path, query) => go(href(ctx.lang, path, query)), edit: (draft) => { state.draft = draft; state.result = null; saveDraft(); go(href(ctx.lang, 'elan-ver')); } });
   navigator.serviceWorker?.register('/sw.js').catch(() => {});
 }
-show();
+if (down) showFailed(); else show();

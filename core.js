@@ -63,3 +63,13 @@ export const makeHref = (mode, base = '') => (lang, path = '', query) => {
   const tail = `/${lang}/${path}${q ? '?' + q : ''}`;
   return mode === 'hash' ? '#' + tail : base + tail;
 };
+
+// Baku metro stations: Azerbaijani name -> Russian name. Listings store the Azerbaijani one.
+export const METRO_RU = {
+  '20 Yanvar': '20 Января', '28 May': '28 Мая', '8 Noyabr': '8 Ноября', 'Avtovağzal': 'Автовокзал', 'Azadlıq prospekti': 'Азадлыг проспекти', 'Bakmil': 'Бакмил',
+  'Cəfər Cabbarlı': 'Джафар Джаббарлы', 'Dərnəgül': 'Дарнагюль', 'Əhmədli': 'Ахмедлы', 'Elmlər Akademiyası': 'Элмляр Академиясы', 'Gənclik': 'Гянджлик',
+  'Həzi Aslanov': 'Ази Асланов', 'Xalqlar Dostluğu': 'Халглар Достлугу', 'Xocəsən': 'Ходжасан', 'İçərişəhər': 'Ичеришехер', 'İnşaatçılar': 'Иншаатчылар', 'Koroğlu': 'Короглу',
+  'Qara Qarayev': 'Гара Гараев', 'Memar Əcəmi': 'Мемар Аджеми', 'Məhəmməd Hadi': 'Мухаммед Хади', 'Neftçilər': 'Нефтчиляр', 'Nəriman Nərimanov': 'Нариман Нариманов',
+  'Nəsimi': 'Насими', 'Nizami': 'Низами', 'Sahil': 'Сахил', 'Şah İsmayıl Xətai': 'Шах Исмаил Хатаи', 'Ulduz': 'Улдуз',
+};
+export const metroName = (lang, m) => (lang === 'ru' && METRO_RU[m]) || m;

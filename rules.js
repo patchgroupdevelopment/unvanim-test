@@ -46,6 +46,7 @@ export const MESSAGES = {
   photos: ['Ən azı 1 şəkil əlavə edin.', 'Добавьте хотя бы 1 фото.'],
   name: ['Adınızı yazın.', 'Укажите имя.'],
   phone: ['Telefon düzgün deyil. Nümunə: +994 50 123 45 67.', 'Неверный номер. Пример: +994 50 123 45 67.'],
+  agree: ['Qaydalarla razılığı işarələyin.', 'Отметьте согласие с правилами.'],
   words: ['Mətndə qadağan olunmuş söz var.', 'В тексте есть запрещённое слово.'],
   priceWrong: ['Qiymət bu rayon üçün mümkün deyil. Rəqəmi yoxlayın.', 'Такая цена в этом районе невозможна. Проверьте число.'],
   priceOdd: ['Qiymət bu rayon üçün qeyri-adidir, admin yoxlayacaq.', 'Цена необычна для района, проверит администратор.'],
