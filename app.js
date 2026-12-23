@@ -137,10 +137,13 @@ async function drawMap(el) {
     map.pins = new Map();
     if (points.length > 1) map.fitBounds(points.map((p) => [p.lat, p.lon]), { padding: [40, 40], maxZoom: 13, animate: false });
     const layer = Lf.layerGroup().addTo(map);
-    const link = (p) => `<a href="${esc(p.u)}">${esc(p.t)}</a>`;
+    // A listing opens as a small card; other points keep a plain link.
+    const link = (p) => (p.id == null ? `<a href="${esc(p.u)}">${esc(p.t)}</a>`
+      : `<a class="map-card" href="${esc(p.u)}">${p.img ? `<img src="${esc(p.img)}" alt="">` : ''}<span>${p.demo ? `<small class="tag sample">${T('Nümunə', 'Пример')}</small>` : ''}<strong>${esc(p.name)}</strong><small>${esc(p.facts)}</small><b>${esc(p.p)}</b></span></a>`);
+    const pop = { minWidth: 220, maxWidth: 220, maxHeight: 320, autoPanPadding: [10, 10] };
     const single = (p) => {
       const look = p.p && points.length > 1 ? Lf.divIcon({ className: 'price-pin', iconSize: [0, 0], popupAnchor: [0, -30], html: `<span>${esc(p.p)}</span>` }) : icon(Lf);
-      const marker = Lf.marker([p.lat, p.lon], { icon: look, title: p.t }).bindPopup(link(p));
+      const marker = Lf.marker([p.lat, p.lon], { icon: look, title: p.t }).bindPopup(link(p), p.id == null ? {} : pop);
       marker.on('popupopen', () => root.querySelector(`[data-card="${p.id}"]`)?.classList.add('hot'));
       marker.on('popupclose', () => root.querySelector(`[data-card="${p.id}"]`)?.classList.remove('hot'));
       return marker;
@@ -160,7 +163,7 @@ async function drawMap(el) {
         else {
           const bounds = Lf.latLngBounds(list.map((p) => [p.lat, p.lon]));
           marker = Lf.marker(bounds.getCenter(), { icon: Lf.divIcon({ className: 'price-pin many', iconSize: [0, 0], popupAnchor: [0, -30], html: `<span>${list.length} ${T('elan', 'объявл.')}</span>` }) });
-          if (map.getZoom() >= 16 || bounds.getNorthEast().equals(bounds.getSouthWest())) marker.bindPopup(list.map(link).join('<br>'));
+          if (map.getZoom() >= 16 || bounds.getNorthEast().equals(bounds.getSouthWest())) marker.bindPopup(list.map(link).join(list[0].id == null ? '<br>' : ''), list[0].id == null ? {} : pop);
           else marker.on('click', () => map.fitBounds(bounds, { padding: [70, 70], maxZoom: 16, animate: moving() }));
         }
         layer.addLayer(marker);
@@ -434,6 +437,7 @@ root.addEventListener('change', async (e) => {
 
 root.addEventListener('input', (e) => {
   const form = e.target.closest('form');
+  if (form?.hasAttribute('data-live') && e.target.type === 'number') root.querySelector('[data-result]').textContent = filterListings(ctx.data.listings, searchParams(form)).length;
   if (form?.dataset.form === 'post' && e.target.type !== 'file') readPost(form);
   if (form?.dataset.form === 'mortgage') {
     const v = Object.fromEntries(new FormData(form));

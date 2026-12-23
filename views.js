@@ -70,7 +70,8 @@ export function phone(inner, cls = '') {
 }
 export function player(ctx, n, title, eager) {
   const T = tr(ctx.lang);
-  return `<video playsinline preload="none" poster="${src(ctx, poster(n), 960)}" src="${ctx.asset}vid/${n}.mp4" aria-label="${esc(title)}"${eager ? ' autoplay' : ''}></video>
+  // the poster is also the background, so nothing turns black before the first frame is drawn
+  return `<video playsinline preload="none" style="background:#05101d url('${src(ctx, poster(n), 960)}') center/contain no-repeat" poster="${src(ctx, poster(n), 960)}" src="${ctx.asset}vid/${n}.mp4" aria-label="${esc(title)}"${eager ? ' autoplay' : ''}></video>
 <button type="button" class="v-big" data-action="v-play" aria-label="${T('Videonu oynat', 'Воспроизвести видео')}">${icon.play}</button>
 <div class="v-bar"><button type="button" class="v-play" data-action="v-play" aria-label="${T('Oynat və ya dayandır', 'Пуск или пауза')}">${icon.play}${icon.pause}</button>
 <input type="range" class="v-seek" min="0" max="1000" value="0" aria-label="${T('Videoda irəli-geri', 'Перемотка')}">
@@ -93,7 +94,9 @@ const empty = (ctx, text, path = 'elanlar') => `<div class="empty"><p>${text}</p
 const head = (title, sub = '') => `<header class="page-head"><h1>${esc(title)}</h1>${sub ? `<p class="lead">${sub}</p>` : ''}</header>`;
 const crumbs = (ctx, ...items) => `<nav class="crumbs" aria-label="breadcrumb"><a href="${ctx.href(ctx.lang)}">${tr(ctx.lang)('Ana səhifə', 'Главная')}</a>${items.map(([t, p]) => (p != null ? `<a href="${ctx.href(ctx.lang, p)}">${esc(t)}</a>` : `<span>${esc(t)}</span>`)).join('')}</nav>`;
 const mapBox = (points, extra = '') => `<div class="map" data-map='${esc(JSON.stringify(points))}' ${extra}></div>`;
-export const points = (ctx, list) => list.filter((l) => l.lat).map((l) => ({ id: l.id, lat: l.lat, lon: l.lon, p: money(ctx.lang, l.price, l.deal), t: `${money(ctx.lang, l.price, l.deal)} · ${listingTitle(ctx.lang, l)}`, u: ctx.href(ctx.lang, listingPath(l)) }));
+export const points = (ctx, list) => list.filter((l) => l.lat).map((l) => ({ id: l.id, lat: l.lat, lon: l.lon, p: money(ctx.lang, l.price, l.deal), t: `${money(ctx.lang, l.price, l.deal)} · ${listingTitle(ctx.lang, l)}`, u: ctx.href(ctx.lang, listingPath(l)), name: listingTitle(ctx.lang, l), demo: !!l.demo,
+  facts: [l.rooms ? `${l.rooms} ${tr(ctx.lang)('otaq', 'комн.')}` : '', sizeText(ctx.lang, l), district(l.district)?.[ctx.lang]].filter(Boolean).join(' · '),
+  img: typeof l.photos?.[0] === 'number' ? src(ctx, l.photos[0], 480) : l.photos?.[0] ?? '' }));
 const complexPoints = (ctx, list) => list.map((c) => ({ lat: c.lat, lon: c.lon, t: c.name, u: ctx.href(ctx.lang, 'kompleks/' + c.id) }));
 
 export function checkedBadge(ctx) {
@@ -163,6 +166,7 @@ function home(ctx) {
   const ag = ctx.data.agencies.length >= 3 ? `<section class="block"><div class="block-head"><h2><a href="${L('agentlikler')}">${T('Agentliklər', 'Агентства')}<span>${icon.arrow}</span></a></h2></div><div class="agencies">${ctx.data.agencies.slice(0, 3).map((a) => agencyCard(ctx, a)).join('')}</div></section>` : '';
   rows.splice(2, 0, vids);
   const html = `<h1 class="sr">${T('Bakı və Abşeronda ev, mənzil və torpaq elanları', 'Квартиры, дома и участки в Баку и на Абшероне')}</h1>
+<nav class="m-tabs" aria-label="${T('Bölmələr', 'Разделы')}"><a href="${L('elanlar', { deal: 'sale' })}">${icon.sale}<span>${T('Alış', 'Купить')}</span></a><a href="${L('elanlar', { deal: 'kiraye' })}">${icon.rent}<span>${T('Kirayə', 'Снять')}</span></a><a href="${L('yeni-tikililer')}">${icon.build}<span>${T('Yeni tikililər', 'Новостройки')}</span></a><a href="${L('agentlikler')}">${icon.agency}<span>${T('Agentliklər', 'Агентства')}</span></a></nav>
 ${rows.join('')}${cx}${ag}
 <section class="block how"><h2>${T('Elan vermək pulsuzdur', 'Размещение бесплатно')}</h2><p>${T('Elanı yazırsınız, bot yoxlayır, alıcı birbaşa sizə zəng edir və ya WhatsApp-da yazır. VIP və reklam banneri yoxdur.', 'Вы заполняете объявление, бот проверяет, покупатель звонит или пишет вам напрямую. Без VIP и рекламных баннеров.')}</p><a class="btn primary" href="${L('elan-ver')}">${T('Pulsuz elan ver', 'Подать бесплатно')}</a></section>`;
   return { title: T('Unvanim.az — Bakıda ev, mənzil və torpaq elanları', 'Unvanim.az — квартиры, дома и участки в Баку'), desc: T('Pulsuz əmlak portalı: satış, kirayə, yeni tikililər və agentliklər.', 'Бесплатный портал недвижимости: продажа, аренда, новостройки и агентства.'), html };
@@ -205,7 +209,7 @@ ${sel('seller', T('Kimdən', 'От кого'), opt('', T('Fərq etməz', 'Люб
 <div class="results${forceMap ? ' view-map' : q.view === 'map' ? ' view-map' : ''}"><div class="result-list">
 <div class="toolbar"><h1><span data-count="${found.length}">${found.length}</span> ${T('elan', 'объявл.')}<small>${esc(title)}</small></h1>
 <select name="sort" data-sort aria-label="${T('Sıralama', 'Сортировка')}">${opt('', T('Ən yeni', 'Сначала новые'), q.sort)}${opt('cheap', T('Ucuzdan bahaya', 'Сначала дешёвые'), q.sort)}${opt('dear', T('Bahadan ucuza', 'Сначала дорогие'), q.sort)}${opt('unit', T('m² / sot qiyməti', 'Цена за м² / сотку'), q.sort)}${opt('big', T('Sahəyə görə', 'По площади'), q.sort)}</select>
-<button type="button" class="btn small" data-action="save-search">${T('Axtarışı yadda saxla', 'Сохранить поиск')}</button></div>
+<button type="button" class="btn small save-search" data-action="save-search" title="${T('Axtarışı yadda saxla', 'Сохранить поиск')}">${icon.heart}<span>${T('Axtarışı yadda saxla', 'Сохранить поиск')}</span></button></div>
 ${found.length ? grid(ctx, found, true) : empty(ctx, T('Bu filtrlərlə elan tapılmadı.', 'По этим фильтрам ничего не найдено.'))}</div>
 <div class="result-map">${mapBox(points(ctx, found), `data-draw="search" data-area="${esc(q.area ?? '')}"`)}<div class="map-tools"><button type="button" class="btn small" data-action="draw">${T('Ərazi seç', 'Выделить область')}</button>${q.area ? `<button type="button" class="btn small" data-action="clear-area">${T('Ərazini sil', 'Убрать область')}</button>` : ''}</div></div></div>
 <button type="button" class="map-fab" data-action="view">${q.view === 'map' || forceMap ? `${icon.grid}${T('Siyahı', 'Список')}` : `${icon.map}${T('Xəritə', 'Карта')}`}</button>`;

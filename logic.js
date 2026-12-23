@@ -48,7 +48,9 @@ export function sortListings(list, sort) {
     unit: (a, b) => (unitPrice(a) ?? Infinity) - (unitPrice(b) ?? Infinity),
     big: (a, b) => (b.area || b.sot * 100) - (a.area || a.sot * 100),
   }[sort] ?? ((a, b) => b.created.localeCompare(a.created) || b.id - a.id);
-  return [...list].sort(by);
+  // Prices per sale, month and day are different units: by price they are listed as separate groups.
+  const group = (l) => ({ rent: 1, daily: 2 })[l.deal] ?? 0;
+  return [...list].sort(['cheap', 'dear', 'unit'].includes(sort) ? (a, b) => group(a) - group(b) || by(a, b) : by);
 }
 
 export const similar = (l, list, count = 3) => list
