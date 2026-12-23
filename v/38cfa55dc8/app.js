@@ -1,7 +1,7 @@
 // Browser entry. Static test build: hash routes and device storage. With the server (a #boot tag
 // is present): real addresses, data from the API, accounts from account.js.
-import { esc, tr, makeHref, num, listingPath } from './core.js';
-import { render, layout, videoList, videoWindow, failed } from './views.js';
+import { esc, tr, makeHref, num, priceRange, listingPath } from './core.js';
+import { render, layout, videoList, videoWindow, failed, foundText } from './views.js';
 import { MEDIA } from './media.js';
 import * as geo from './geo.js';
 import { postPage, cabinetPage, submitLocal, preparePhoto, blank, stepErrors, stepOf } from './post.js';
@@ -39,7 +39,7 @@ function route() {
 
 function context() {
   if (boot) {
-    const ctx = { ...route(), href, asset: '/', geo, api: true, user: user(), me, mine: [], data: server, videoMaker: true, ...state };
+    const ctx = { ...route(), href, asset: '/', geo, api: true, user: user(), me, mine: [], data: server, ...state };
     ctx.routes = { 'elan-ver': () => postPage(ctx), kabinet: () => account.cabinet(ctx), 'daxil-ol': () => account.loginPage(ctx), idxal: () => account.importPage(ctx), admin: () => account.adminPage(ctx) };
     return ctx;
   }
@@ -73,7 +73,8 @@ function show(keepScroll) {
   lastPath = path;
   setupMaps();
   onScroll(); watchVideos();
-  root.querySelectorAll('[data-action="video"]').forEach((b) => (b.hidden = !ctx.videoMaker));
+  // Only the listing's owner and the admin make a video from it.
+  root.querySelectorAll('[data-action="video"]').forEach((b) => (b.hidden = !(ctx.me?.admin || ctx.me?.own?.includes(+b.dataset.id))));
 }
 function showFailed() {
   ctx = context();
@@ -152,9 +153,10 @@ async function drawMap(el) {
     if (!el.isConnected) return;
     const points = JSON.parse(el.dataset.map);
     const centre = el.dataset.center ? el.dataset.center.split(',').map(Number) : points[0] ? [points[0].lon, points[0].lat] : [49.87, 40.42];
+    // On phones a listing card would cover the +/- buttons; two fingers zoom there.
     // Raster tiles: the test host blocks web workers, which vector maps need.
     const touch = matchMedia('(pointer: coarse)').matches;
-    const map = Lf.map(el, { center: flip(centre), zoom: points.length === 1 || el.dataset.center ? 14 : 10, scrollWheelZoom: false, dragging: !touch || !!el.dataset.draw || ctx.path === 'xerite' || !!el.closest('.result-map') });
+    const map = Lf.map(el, { center: flip(centre), zoom: points.length === 1 || el.dataset.center ? 14 : 10, zoomControl: innerWidth > 700 || !points.some((p) => p.id != null), scrollWheelZoom: false, dragging: !touch || !!el.dataset.draw || ctx.path === 'xerite' || !!el.closest('.result-map') });
     Lf.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
     maps.push(map); el.map = map;
     map.pins = new Map();
@@ -234,7 +236,7 @@ function segText(form) {
     let text;
     if (out.dataset.value === 'price') {
       const lo = form.elements.min.value, hi = form.elements.max.value;
-      text = lo && hi ? `${num(+lo)} – ${num(+hi)} ₼` : lo ? `${num(+lo)} ₼ +` : hi ? `${T('≤', '≤')} ${num(+hi)} ₼` : T('İstənilən', 'Любая');
+      text = priceRange(ctx.lang, lo, hi) || T('İstənilən', 'Любая');
     } else text = [...pop.querySelectorAll('input:checked')].filter((x) => x.value).map((x) => x.parentElement.textContent.trim()).join(', ') || [...pop.querySelectorAll('input:checked')][0]?.parentElement.textContent.trim() || out.dataset.default;
     out.textContent = text;
   }
@@ -470,7 +472,7 @@ root.addEventListener('change', async (e) => {
     f.hidden = (f.dataset.kind === 'land') !== (e.target.value === 'torpaq');
     f.querySelectorAll('select, input').forEach((i) => { i.disabled = f.hidden; });
   });
-  if (form?.hasAttribute('data-live')) { root.querySelector('[data-result]').textContent = filterListings(ctx.data.listings, searchParams(form)).length; return; }
+  if (form?.hasAttribute('data-live')) { root.querySelector('[data-found]').innerHTML = foundText(ctx.lang, filterListings(ctx.data.listings, searchParams(form)).length); return; }
   if (!form) return;
   if (form.dataset.form === 'search' && ctx.path !== '') {
     const path = form.action.includes('yeni-tikililer') ? 'yeni-tikililer' : ctx.path;
@@ -485,8 +487,8 @@ root.addEventListener('change', async (e) => {
       state.formError = ''; state.errors = []; saveDraft(); show(true);
     } else {
       readPost(form);
-      // Clears the mark in place: drawing the page again here would swallow a click on the button.
-      if (state.errors.length) { const box = e.target.closest('label, fieldset'); box?.classList.remove('bad'); e.target.removeAttribute('aria-invalid'); box?.querySelector('.err')?.remove(); state.errors = []; state.formError = ''; root.querySelector('.form-error').textContent = ''; }
+      // Hides the mark but keeps its space: if the button moved now, the click that left the field would miss it.
+      if (state.errors.length) { const box = e.target.closest('label, fieldset'); box?.classList.remove('bad'); e.target.removeAttribute('aria-invalid'); const err = box?.querySelector('.err'); if (err) err.style.visibility = 'hidden'; state.errors = []; state.formError = ''; root.querySelector('.form-error').style.visibility = 'hidden'; }
       if (['type', 'kind', 'deal', 'district'].includes(e.target.name)) show(true);
     }
   }
@@ -494,7 +496,7 @@ root.addEventListener('change', async (e) => {
 
 root.addEventListener('input', (e) => {
   const form = e.target.closest('form');
-  if (form?.hasAttribute('data-live') && e.target.type === 'number') root.querySelector('[data-result]').textContent = filterListings(ctx.data.listings, searchParams(form)).length;
+  if (form?.hasAttribute('data-live') && e.target.type === 'number') root.querySelector('[data-found]').innerHTML = foundText(ctx.lang, filterListings(ctx.data.listings, searchParams(form)).length);
   if (form?.dataset.form === 'post' && e.target.type !== 'file') readPost(form);
   if (form?.dataset.form === 'mortgage') {
     const v = Object.fromEntries(new FormData(form));

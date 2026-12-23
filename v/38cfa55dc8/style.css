@@ -91,6 +91,8 @@ input[type=checkbox],input[type=radio]{width:18px;height:18px;min-height:0;accen
  .hdr.inner:not(.open) .pill,.hdr.scrolled:not(.open) .pill{max-width:calc(100% - 520px)}
  .hdr.inner:not(.open) .pill-small b~b,.hdr.scrolled:not(.open) .pill-small b~b,.hdr .pill-small i{display:none}
 }
+/* The Russian labels are longer: small tablets show the mark without the name. */
+@media(min-width:768px) and (max-width:899px){html:lang(ru) .hdr .brand span{display:none}}
 @media(max-width:767px){
  :root{--head:68px}
  .hdr{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#fff}
@@ -319,6 +321,9 @@ main>form.filters{padding:8px 0 18px;border-bottom:1px solid var(--line)}
 .panel{border-bottom:1px solid var(--line);padding:26px 0}.panel h2{margin-bottom:.7em}.panel>:last-child{margin-bottom:0}
 .facts{width:100%;border-collapse:collapse}.facts th,.facts td{text-align:left;padding:11px 8px 11px 0;border-bottom:1px solid var(--line);font-weight:400;vertical-align:top}.facts th{color:var(--soft)}
 .facts.two{display:block}.facts.two tbody{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px}.facts.two tr{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line)}.facts.two th,.facts.two td{border:0}.facts.two td{text-align:right}
+.keys+.tour{border-top:0;padding-top:0}
+.panel .facts tr:last-child>*,.panel .facts.two tr:last-child{border-bottom:0}
+@media(min-width:561px){.panel .facts.two tr:nth-last-child(2):nth-child(odd){border-bottom:0}}
 @media(max-width:560px){.facts.two tbody{grid-template-columns:minmax(0,1fr)}}
 .near{list-style:none;padding:0}.near li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
 .calc{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end}.calc p{grid-column:1/-1;font-size:1.1rem;margin:8px 0}.calc output{display:block;font-weight:700;font-size:2rem}

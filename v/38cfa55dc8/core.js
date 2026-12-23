@@ -34,6 +34,11 @@ export const UTIL = { gas: ['Qaz', 'Газ'], water: ['Su', 'Вода'], power: 
 export const COMPLEX_STATUS = { plan: ['Layihə mərhələsi', 'Проект'], building: ['Tikilir', 'Строится'], done: ['Təhvil verilib', 'Сдан'] };
 export const label = (lang, map, k) => map[k]?.[lang === 'ru' ? 1 : 0] ?? '';
 
+// "10 – 20 ₼", or one side only: "20 ₼-dək" / "до 20 ₼", "10 ₼-dən" / "от 10 ₼".
+export function priceRange(lang, lo, hi) {
+  const T = tr(lang), a = +lo || 0, b = +hi || 0;
+  return a && b ? `${num(a)} – ${num(b)} ₼` : b ? T(`${num(b)} ₼-dək`, `до ${num(b)} ₼`) : a ? T(`${num(a)} ₼-dən`, `от ${num(a)} ₼`) : '';
+}
 export const num = (n) => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 // Decimal numbers in text are written with a comma; data and structured data keep the dot.
 export const dec = (n) => String(n).replace('.', ',');
