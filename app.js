@@ -58,6 +58,7 @@ function show(keepScroll) {
   const page = render(ctx);
   const focus = document.activeElement?.name, scroll = scrollY;
   cleanupMaps();
+  dropVideos(root);
   root.innerHTML = layout(ctx, page.html);
   document.documentElement.lang = ctx.lang;
   document.title = page.title;
@@ -278,6 +279,10 @@ function lightbox(gallery, start) {
 }
 
 /* ---------- video ---------- */
+// A removed <video> keeps downloading until its source is taken away, and that slows the next one.
+function dropVideos(scope) {
+  scope.querySelectorAll('video').forEach((v) => { v.pause(); v.removeAttribute('src'); v.load(); });
+}
 function videoAction(action, el) {
   const screen = el.closest('.screen'), v = screen.querySelector('video');
   if (action === 'v-mute') v.muted = !v.muted;
@@ -294,6 +299,7 @@ function fullScreen(screen, v) {
 }
 function openVideo(id, n) {
   const T = tr(ctx.lang), l = ctx.data.listings.find((x) => x.id === id);
+  root.querySelectorAll('.v-open').forEach((b) => { dropVideos(b); b.querySelector('video')?.remove(); });
   const d = document.createElement('dialog');
   d.className = 'vmodal';
   d.innerHTML = `<button type="button" class="round vm-close" data-action="close-dialog" aria-label="${T('Bağla', 'Закрыть')}">✕</button>${phone(player(ctx, n, 'Video', true))}
@@ -301,7 +307,7 @@ function openVideo(id, n) {
   root.append(d);
   d.showModal();
   d.querySelector('video').play().catch(() => {});
-  d.addEventListener('close', () => d.remove());
+  d.addEventListener('close', () => { dropVideos(d); d.remove(); });
 }
 const video = (e) => (e.target.tagName === 'VIDEO' ? e.target.closest('.screen') : null);
 for (const type of ['play', 'pause', 'ended', 'volumechange', 'timeupdate']) root.addEventListener(type, (e) => {
@@ -329,6 +335,7 @@ function watchVideos() {
 for (const [type, on] of [['pointerover', true], ['pointerout', false]]) root.addEventListener(type, (e) => {
   const b = e.target.closest?.('.v-open');
   if (!b || b.contains(e.relatedTarget) || e.pointerType !== 'mouse' || !moving()) return;
+  dropVideos(b);
   b.querySelector('video')?.remove();
   if (!on) return;
   const v = document.createElement('video');
@@ -472,7 +479,7 @@ root.addEventListener('click', async (e) => {
   if (action === 'pill-open') { el.closest('.hdr').classList.add('open'); openPop(el.closest('form'), innerWidth < 768 ? '' : 'where'); }
   if (action === 'pill-close') closePill();
   if (action === 'filters') root.querySelector('.fdialog').showModal();
-  if (action === 'close-dialog') { const d = el.closest('dialog'); d.close(); if (!d.classList.contains('fdialog')) d.remove(); }
+  if (action === 'close-dialog') { const d = el.closest('dialog'); d.close(); if (!d.classList.contains('fdialog')) { dropVideos(d); d.remove(); } }
   if (action === 'car') { const car = el.closest('.card-media').querySelector('.car'); car.scrollBy({ left: +el.dataset.d * car.clientWidth, behavior: moving() ? 'smooth' : 'auto' }); }
   if (action === 'row') { const track = el.closest('.block').querySelector('.track'); track.scrollBy({ left: +el.dataset.d * track.clientWidth, behavior: moving() ? 'smooth' : 'auto' }); }
   if (action === 'zoom') lightbox(el.closest('[data-gallery]'), +i);
