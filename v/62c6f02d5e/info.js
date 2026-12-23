@@ -6,6 +6,9 @@ import { DEFAULTS } from './rules.js';
 export const SOCIAL = [['Instagram', 'https://www.instagram.com/unvanim.az', '@unvanim.az'], ['TikTok', 'https://www.tiktok.com/@unvanimaz', '@unvanimaz'], ['YouTube', 'https://www.youtube.com/@unvanimaz', '@unvanimaz']];
 const WA = `https://wa.me/${OWN_PHONE.slice(1)}`;
 const CAMERA = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="12" cy="12" r="3.6"/><path d="M16.6 7.4h.01"/></svg>';
+const NOTE = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="16.5" r="3.5"/><path d="M12.5 16.5V4c.4 2.8 2.4 4.7 5.5 5"/></svg>';
+const SCREEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="M10.2 9.3v5.4l4.6-2.7z"/></svg>';
+const MARK = { Instagram: CAMERA, TikTok: NOTE, YouTube: SCREEN };
 const PHONE = '+994 55 261 18 17';
 
 // Order of the footer and of the list on the profile page.
@@ -61,8 +64,8 @@ const PAGES = {
     ],
     after: T(`Cavab tapmadınız? ${a('elaqe', 'Bizə yazın')}.`, `Не нашли ответ? ${a('elaqe', 'Напишите нам')}.`),
   }),
-  qaydalar: (T, a, cfg) => ({
-    lead: T('Elan pulsuzdur. Hər elanı yayımdan əvvəl bot yoxlayır, mübahisəli hallara admin baxır.', 'Размещение бесплатно. Каждое объявление до публикации проверяет бот, спорные случаи смотрит администратор.'),
+  qaydalar: (T, a, cfg, ctx) => ({
+    lead: ctx.data.bot?.manual ? T('Elan pulsuzdur. Hər elanı yayımdan əvvəl bot, sonra əməkdaşımız yoxlayır.', 'Размещение бесплатно. Каждое объявление до публикации проверяет бот, затем наш сотрудник.') : T('Elan pulsuzdur. Hər elanı yayımdan əvvəl bot yoxlayır, mübahisəli hallara admin baxır.', 'Размещение бесплатно. Каждое объявление до публикации проверяет бот, спорные случаи смотрит администратор.'),
     desc: T('Unvanim.az-da elan yerləşdirmə qaydaları: bot nəyi yoxlayır, elan nə vaxt geri qayıdır və neçə gün qalır.', 'Правила размещения на Unvanim.az: что проверяет бот, когда объявление возвращается и сколько дней оно активно.'),
     parts: [
       [T('Əsas qaydalar', 'Главное'), [
@@ -206,7 +209,7 @@ export function infoPage(ctx, key, { crumbs, head, icon }) {
   let p, main;
   if (key === 'elaqe') {
     p = { lead: T('Sual, təklif və ya şikayət üçün yazın. WhatsApp ən rahat yoldur.', 'Пишите с вопросами, предложениями и жалобами. Удобнее всего WhatsApp.'), desc: T('Unvanim.az ilə əlaqə: telefon, WhatsApp, Instagram, TikTok və YouTube.', 'Контакты Unvanim.az: телефон, WhatsApp, Instagram, TikTok и YouTube.') };
-    main = `<div class="reach"><a href="${WA}" rel="noopener">${icon.wa}<span>WhatsApp<b>${PHONE}</b></span></a><a href="tel:${OWN_PHONE}">${icon.phone}<span>${T('Zəng', 'Звонок')}<b>${PHONE}</b></span></a>${SOCIAL.map(([n, u, h]) => `<a href="${u}" rel="noopener me">${n === 'Instagram' ? CAMERA : icon.play}<span>${n}<b>${h}</b></span></a>`).join('')}</div>
+    main = `<div class="reach"><a href="${WA}" rel="noopener">${icon.wa}<span>WhatsApp<b>${PHONE}</b></span></a><a href="tel:${OWN_PHONE}">${icon.phone}<span>${T('Zəng', 'Звонок')}<b>${PHONE}</b></span></a>${SOCIAL.map(([n, u, h]) => `<a href="${u}" rel="noopener me">${MARK[n]}<span>${n}<b>${h}</b></span></a>`).join('')}</div>
 <section><h2>${T('Kimə yazmalı', 'Кому писать')}</h2><ul><li>${T('Konkret ev haqqında sualınız varsa, elandakı nömrəyə yazın: o, elan sahibinin nömrəsidir.', 'Если вопрос о конкретном объекте, пишите на номер в объявлении: это номер автора.')}</li><li>${T('Saytın işi, hesab, silinmə, əməkdaşlıq və şikayət üçün bizə yazın. Elana aiddirsə, onun nömrəsini (№) də göndərin.', 'По работе сайта, аккаунту, удалению, сотрудничеству и жалобам пишите нам. Если речь об объявлении, пришлите его номер (№).')}</li></ul></section>`;
   } else {
     p = PAGES[key](T, a, ctx.data.bot ?? DEFAULTS, ctx);

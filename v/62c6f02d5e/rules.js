@@ -37,6 +37,13 @@ export function hashDistance(a, b) {
 }
 
 export const MESSAGES = {
+  manual: ['Hər elana yayımdan əvvəl əməkdaşımız baxır.', 'Каждое объявление перед публикацией смотрит наш сотрудник.'],
+  askPhotos: ['Şəkillər aydın deyil və ya bu əmlaka aid deyil. Yeni şəkil əlavə edin.', 'Фото нечёткие или не относятся к этому объекту. Добавьте новые.'],
+  askPrice: ['Qiymət səhv görünür, yoxlayın.', 'Цена похожа на ошибку, проверьте её.'],
+  askAddress: ['Ünvanı və xəritədəki nöqtəni dəqiqləşdirin.', 'Уточните адрес и точку на карте.'],
+  askText: ['Təsviri düzəldin: məlumat çatmır və ya uyğun gəlmir.', 'Исправьте описание: данных не хватает или они не совпадают.'],
+  askAds: ['Təsvirdən reklamı, linkləri və əlavə nömrələri silin.', 'Уберите из описания рекламу, ссылки и лишние номера.'],
+  askTwice: ['Bu əmlakın elanı saytda artıq var.', 'Объявление об этом объекте на сайте уже есть.'],
   type: ['Əmlakın növünü seçin.', 'Выберите тип недвижимости.'],
   deal: ['Satış və ya kirayə seçin.', 'Выберите продажу или аренду.'],
   district: ['Rayonu seçin.', 'Выберите район.'],

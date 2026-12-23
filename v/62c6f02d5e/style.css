@@ -1,5 +1,5 @@
 /* Unvanim.az: white, navy and one action blue. Photographs carry the page. */
-@font-face{font-family:"UV Text";src:url(text.woff2) format("woff2");font-weight:400 700;font-display:swap}
+@font-face{font-family:"UV Text";src:url(../../text.woff2) format("woff2");font-weight:400 700;font-display:swap}
 :root{--paper:#fff;--paper-2:#f2f4f7;--card:#fff;--ink:#0e2946;--soft:#5b6779;--line:#e1e5ec;--sea:#1143fc;--sand:#1143fc;--sand-dark:#0b32c4;--blue:#1143fc;--blue-2:#a9c4ff;--foam:#eef3ff;--ok:#1d6b45;--sans:"UV Text",system-ui,sans-serif;--display:var(--sans);--pad:clamp(16px,3.3vw,48px);--head:96px;--shadow:0 6px 20px #0e294621}
 *{box-sizing:border-box}
 [hidden]{display:none!important}

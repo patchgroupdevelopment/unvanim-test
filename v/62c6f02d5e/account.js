@@ -1,12 +1,12 @@
 // Server-only screens: sign-in, my listings, agency import, admin panel, video and report dialogs.
-import { esc, tr, money, date, label, district, DISTRICTS, COMPLEX_STATUS, listingTitle, listingPath, slugify } from './core.js';
+import { esc, tr, num, money, date, label, district, DISTRICTS, COMPLEX_STATUS, listingTitle, listingPath, slugify } from './core.js';
 import { message, isExpired } from './rules.js';
-import { photo, icon, head, emptyBox } from './views.js';
+import { photo, icon, head, emptyBox, listing } from './views.js';
 import { preparePhoto, blank } from './post.js';
 import { readXlsx, writeXlsx, HEADERS } from './xlsx.js';
 import { makeVideo, still, videoType, postText } from './video.js';
 
-export const state = { me: null, admin: null, import: { rows: null, photos: {}, report: null, names: '' } };
+export const state = { me: null, admin: null, list: null, one: null, from: '', import: { rows: null, photos: {}, report: null, names: '' } };
 let app; // { boot, ctx(), go(path, query), refresh(), show(), toast(text), saveDraft(draft) }
 
 export async function api(path, body, { method, headers, raw } = {}) {
@@ -17,6 +17,7 @@ export async function api(path, body, { method, headers, raw } = {}) {
 }
 
 const ERRORS = {
+  confirmWrong: ['Təsdiq üçün yazdığınız uyğun gəlmir.', 'Подтверждение не совпадает.'], adminAccount: ['Admin hesabı buradan silinmir.', 'Аккаунт администратора здесь не удаляется.'],
   badLogin: ['E-poçt və ya şifrə səhvdir.', 'Неверная почта или пароль.'], emailTaken: ['Bu e-poçtla hesab var.', 'Аккаунт с этой почтой уже есть.'], badEmail: ['E-poçtu düzgün yazın.', 'Проверьте адрес почты.'],
   shortPassword: ['Şifrə ən azı 8 simvol olmalıdır.', 'Пароль должен быть не короче 8 символов.'], name: ['Adınızı yazın.', 'Укажите имя.'], agencyName: ['Agentliyin adını yazın.', 'Укажите название агентства.'],
   phone: ['Telefonu +994 XX XXX XX XX formatında yazın.', 'Укажите телефон в формате +994 XX XXX XX XX.'], tooMany: ['Çox cəhd oldu. Bir az sonra yoxlayın.', 'Слишком много попыток. Повторите позже.'], signIn: ['Əvvəlcə daxil olun.', 'Сначала войдите.'],
@@ -27,9 +28,15 @@ const fail = (e) => app.toast((ERRORS[e.code] ?? ['Alınmadı. Yenidən yoxlayı
 export function init(hooks) { app = hooks; bind(); }
 export const signedIn = () => !!app.ctx().me;
 
-export async function load(path, me) {
+export async function load(path, me, query = {}) {
   if (path === 'kabinet' || path === 'idxal') state.me = me ? await api('mine') : null;
-  if (path === 'admin') state.admin = me?.admin ? await api('admin') : null;
+  if (path !== 'admin') return;
+  const tab = query.tab || 'home', find = new URLSearchParams(Object.entries({ q: query.q, status: query.status, page: query.page }).filter(([, v]) => v));
+  if (!me?.admin) { state.admin = state.list = state.one = null; return; }
+  [state.admin, state.list, state.one] = await Promise.all([
+    api('admin'), tab === 'listings' || tab === 'users' ? api(`admin/${tab}?${find}`) : null, tab === 'elan' ? api('admin/listing/' + (+query.id || 0)) : null,
+  ]);
+  if (tab !== 'elan') state.from = tab;
 }
 
 const page = (title, html) => ({ title: `${title} — Unvanim.az`, desc: '', private: true, html: `${head(title)}${html}` });
@@ -95,8 +102,9 @@ ${r ? `<h2>${r.dry ? T('Yoxlama hesabatı', 'Отчёт проверки') : T('
 <div class="scroll-x"><table class="rep"><tr><th>${T('Sətir', 'Строка')}</th><th>№</th><th>${T('Nəticə', 'Итог')}</th><th>${T('Səbəb', 'Причина')}</th></tr>${r.report.map((x) => `<tr><td>${x.row}</td><td>${esc(x.no)}</td><td><span class="tag ${outcome[x.outcome][2]}">${outcome[x.outcome][r.dry ? 0 : 1]}</span></td><td>${x.errors.map((e) => esc(e[ctx.lang])).join(' ')}</td></tr>`).join('')}</table></div>` : ''}`);
 }
 
-/* ---------- admin ---------- */
-const TABS = [['queue', 'Növbə', 'Очередь'], ['reports', 'Şikayətlər', 'Жалобы'], ['listings', 'Elanlar', 'Объявления'], ['users', 'İstifadəçilər', 'Пользователи'], ['agency', 'Agentliklər', 'Агентства'], ['complex', 'Komplekslər', 'Комплексы'], ['developer', 'İnşaatçılar', 'Застройщики'], ['bot', 'Bot', 'Бот'], ['weekly', 'Həftənin elanı', 'Объявление недели']];
+/* ---------- admin panel ---------- */
+const TABS = [['home', 'Ümumi baxış', 'Обзор'], ['queue', 'Növbə', 'Очередь'], ['reports', 'Şikayətlər', 'Жалобы'], ['listings', 'Elanlar', 'Объявления'], ['users', 'İstifadəçilər', 'Пользователи'], ['agency', 'Agentliklər', 'Агентства'], ['complex', 'Komplekslər', 'Комплексы'], ['developer', 'İnşaatçılar', 'Застройщики'], ['bot', 'Bot', 'Бот'], ['weekly', 'Həftənin elanı', 'Объявление недели']];
+const PUBLIC = ['active', 'sold', 'rented', 'expired'];
 
 function catalogForm(ctx, kind, x, data) {
   const T = tr(ctx.lang), about = x.about ?? {};
@@ -107,22 +115,66 @@ function catalogForm(ctx, kind, x, data) {
   return `<form class="post-form" data-form="catalog" data-kind="${kind}" data-id="${esc(x.id ?? '')}"><h3>${x.id ? esc(x.name) : T('Yeni', 'Новая запись')}</h3><div class="post-grid">${common}${extra}</div><div class="post-nav">${x.id ? btn('catalog-remove', T('Sil', 'Удалить'), `${kind}:${x.id}`) : '<span></span>'}<button class="btn primary">${T('Yadda saxla', 'Сохранить')}</button></div></form>`;
 }
 
+// What an admin can do with a listing, by its state. Rare and hard-to-undo actions sit under "more".
+function decisions(ctx, l, full) {
+  const T = tr(ctx.lang), go = { review: T('Yayımla', 'Опубликовать'), returned: T('Yayımla', 'Опубликовать'), closed: T('Yayıma qaytar', 'Вернуть в публикацию'), expired: T('Yayıma qaytar', 'Вернуть в публикацию') }[l.status];
+  return `${go ? btn('approve', go, l.id, 'primary') : ''}<a class="btn" href="${ctx.href(ctx.lang, 'elan-ver', { edit: l.id })}">${T('Düzəlt', 'Исправить')}</a>${full ? '' : `<a class="btn" href="${ctx.href(ctx.lang, 'admin', { tab: 'elan', id: l.id })}">${T('Tam bax', 'Открыть')}</a>`}${['review', 'active'].includes(l.status) ? btn('return', T('Qaytar', 'Вернуть'), l.id) : ''}${l.status === 'active' ? btn('close-listing', T('Bağla', 'Закрыть'), l.id) : ''}
+<details class="more"><summary>${T('Daha çox', 'Ещё')}</summary><div>${btn('block', T('Nömrəni blokla', 'Заблокировать номер'), l.poster.phone)}${btn('erase-listing', T('Tam sil', 'Удалить совсем'), l.id)}</div></details>`;
+}
+
+const finder = (ctx, tab, hint, statuses) => {
+  const T = tr(ctx.lang), q = ctx.query;
+  return `<form class="finder" data-form="find" data-tab="${tab}" role="search"><input type="search" name="q" value="${esc(q.q ?? '')}" placeholder="${hint}" aria-label="${hint}"><select name="status" aria-label="${T('Status', 'Статус')}">${[['', T('Hamısı', 'Все')], ...statuses].map(([v, t]) => `<option value="${v}"${(q.status ?? '') === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select><button class="btn primary">${T('Axtar', 'Найти')}</button></form>`;
+};
+function pager(ctx, r) {
+  const T = tr(ctx.lang), to = (page) => ctx.href(ctx.lang, 'admin', { ...ctx.query, page });
+  return r.pages < 2 ? '' : `<nav class="pager" aria-label="${T('Səhifələr', 'Страницы')}">${r.page > 1 ? `<a class="btn" href="${to(r.page - 1)}">${icon.left}${T('Əvvəlki', 'Назад')}</a>` : '<span></span>'}<span>${r.page} / ${r.pages}</span>${r.page < r.pages ? `<a class="btn" href="${to(r.page + 1)}">${T('Növbəti', 'Дальше')}${icon.right}</a>` : '<span></span>'}</nav>`;
+}
+
+// The complete listing as visitors would see it, while it may still be hidden from them.
+function fullView(ctx, one) {
+  const T = tr(ctx.lang), { listing: l, owner, stats, reports } = one;
+  const from = { web: T('sayt', 'сайт'), telegram: 'Telegram', import: 'Excel', excel: 'Excel', seed: T('nümunə', 'пример') }[one.source] ?? one.source;
+  const about = `<section class="panel about"><p><span class="tag st-${l.status}">${label(ctx.lang, STATUS, l.status)}</span>${PUBLIC.includes(l.status) ? ` <a href="${ctx.href(ctx.lang, listingPath(l))}">${T('Saytda bax', 'Открыть на сайте')}</a>` : ` ${T('Ziyarətçilər görmür.', 'Посетители не видят.')}`}</p>
+${l.reasons?.length ? `<p class="reason">${reasons(ctx, l)}</p>` : ''}${reports.map((r) => `<p class="reason">${T('Şikayət', 'Жалоба')}: ${esc(r.reason)}</p>`).join('')}
+<p class="price"><b>${money(ctx.lang, l.price, l.deal)}</b></p>
+<table class="facts"><tr><th>${T('Elan verən', 'Автор')}</th><td>${esc(l.poster.name)}, <a href="tel:${esc(l.poster.phone)}">${esc(l.poster.phone)}</a></td></tr>${owner ? `<tr><th>${T('Hesab', 'Аккаунт')}</th><td>${esc(owner.email)}${owner.blocked ? ` (${T('bloklanıb', 'заблокирован')})` : ''}</td></tr>` : ''}<tr><th>${T('Mənbə', 'Источник')}</th><td>${esc(from ?? '')}</td></tr><tr><th>${T('Müddəti', 'Срок')}</th><td>${date(l.expires)}</td></tr><tr><th>${T('Baxış / zəng / WhatsApp', 'Просмотры / звонки / WhatsApp')}</th><td>${stats.views} / ${stats.call} / ${stats.wa}</td></tr></table></section>`;
+  const list = [l, ...ctx.data.listings.filter((x) => x.id !== l.id)];
+  const { html } = listing({ ...ctx, preview: true, data: { ...ctx.data, listings: list } }, l.id);
+  return `${about}${html}<div class="decide">${decisions(ctx, l, true)}</div>`;
+}
+
 export function adminPage(ctx) {
   const T = tr(ctx.lang), title = T('Admin panel', 'Админ-панель');
   if (!ctx.me?.admin || !state.admin) return needSignIn(ctx, title);
-  const a = state.admin, tab = ctx.query.tab || 'queue';
-  const badge = { queue: a.queue.length, reports: a.reports.length };
-  const link = (l) => `<a href="${ctx.href(ctx.lang, listingPath(l))}">${esc(listingTitle(ctx.lang, l))}</a>`;
-  const row = (l, actions) => `<li><span class="thumb">${photo(ctx, l.photos?.[0], '')}</span><div class="grow"><strong>${['active', 'sold', 'rented', 'expired'].includes(l.status) ? link(l) : esc(listingTitle(ctx.lang, l))}</strong><span class="meta">№${l.id} · ${money(ctx.lang, l.price, l.deal)} · ${esc(l.poster.name)} · ${esc(l.poster.phone)}</span><span class="tag st-${l.status}">${label(ctx.lang, STATUS, l.status)}</span>${l.reasons?.length ? `<p class="reason">${reasons(ctx, l)}</p>` : ''}${l.status === 'review' && l.text ? `<p class="meta">${esc(l.text.slice(0, 300))}</p>` : ''}</div><div class="mine-actions">${actions}</div></li>`;
-  const list = (items, empty) => (items.length ? `<ul class="mine">${items.join('')}</ul>` : emptyBox(icon.check, empty));
+  const a = state.admin, tab = ctx.query.tab || 'home', found = state.list ?? { items: [], total: 0, page: 1, pages: 1 };
+  const badge = { queue: a.counts.queue, reports: a.counts.reports };
+  const to = (q) => ctx.href(ctx.lang, 'admin', q);
+  const row = (l, actions, note = '') => `<li><a class="thumb" href="${to({ tab: 'elan', id: l.id })}" tabindex="-1" aria-hidden="true">${photo(ctx, l.photos?.[0], '')}</a><div class="grow">${note}<strong><a href="${to({ tab: 'elan', id: l.id })}">${esc(listingTitle(ctx.lang, l))}</a></strong><span class="meta">№${l.id} · ${money(ctx.lang, l.price, l.deal)} · ${date(l.created)}</span><span class="meta">${esc(l.poster.name)} · ${esc(l.poster.phone)}</span><span class="tag st-${l.status}">${label(ctx.lang, STATUS, l.status)}</span>${l.reasons?.length ? `<p class="reason">${reasons(ctx, l)}</p>` : ''}${l.status === 'review' && l.text ? `<p class="meta">${esc(l.text.length > 160 ? l.text.slice(0, 160) + '…' : l.text)}</p>` : ''}</div><div class="mine-actions">${actions}</div></li>`;
+  const list = (items, empty) => (items.length ? `<ul class="mine panel-list">${items.join('')}</ul>` : emptyBox(icon.check, empty));
+  const canNotify = app.boot.vapid && 'Notification' in window && 'PushManager' in window;
+  const notices = canNotify && Notification.permission !== 'granted' ? `<section class="panel notice"><p>${T('Yeni elan və şikayət gələndə bu cihaza bildiriş gəlsin?', 'Присылать уведомления о новых объявлениях и жалобах на это устройство?')}</p>${btn('notify', T('Bildirişləri aç', 'Включить уведомления'), '', 'primary')}</section>` : '';
   const views = {
-    queue: () => list(a.queue.map((l) => row(l, `${btn('approve', T('Yayımla', 'Опубликовать'), l.id, 'primary')}${btn('return', T('Qaytar', 'Вернуть'), l.id)}${btn('block', T('Nömrəni blokla', 'Заблокировать номер'), l.poster.phone)}`)), T('Növbə boşdur.', 'Очередь пуста.')),
-    reports: () => list(a.reports.map((r) => { const l = a.listings.find((x) => x.id === r.listing_id); return `<li><div class="grow"><strong>№${r.listing_id} ${l ? link(l) : ''}</strong><p class="reason">${esc(r.reason)}</p></div><div class="mine-actions">${btn('report-done', T('Baxıldı', 'Рассмотрено'), r.id)}${btn('close-listing', T('Elanı bağla', 'Закрыть объявление'), r.listing_id)}</div></li>`; }), T('Şikayət yoxdur.', 'Жалоб нет.')),
-    listings: () => list(a.listings.map((l) => row(l, `${l.status !== 'closed' ? btn('close-listing', T('Bağla', 'Закрыть'), l.id) : btn('approve', T('Qaytar yayıma', 'Восстановить'), l.id)}${btn('block', T('Nömrəni blokla', 'Заблокировать номер'), l.poster.phone)}`)), '—'),
-    users: () => `${list(a.users.map((u) => `<li><div class="grow"><strong>${esc(u.name)}</strong><span class="meta">${esc(u.email)} · ${u.admin ? 'admin' : u.kind}${u.blocked ? ` · ${T('bloklanıb', 'заблокирован')}` : ''}</span></div><div class="mine-actions">${u.admin ? '' : btn(u.blocked ? 'user-unblock' : 'user-block', u.blocked ? T('Blokdan çıxar', 'Разблокировать') : T('Blokla', 'Заблокировать'), u.id)}</div></li>`), '—')}<h2>${T('Bloklanmış nömrələr', 'Заблокированные номера')}</h2><form class="post-form narrow" data-form="block"><div class="post-grid">${input('phone', T('Telefon', 'Телефон'), 'type="tel" required')}${input('reason', T('Səbəb', 'Причина'))}</div><div class="post-nav"><span></span><button class="btn">${T('Blokla', 'Заблокировать')}</button></div></form>${list(a.blocked.map((b) => `<li><div class="grow"><strong>${esc(b.phone)}</strong><span class="meta">${esc(b.reason ?? '')}</span></div><div class="mine-actions">${btn('unblock', T('Blokdan çıxar', 'Разблокировать'), b.phone)}</div></li>`), T('Bloklanan nömrə yoxdur.', 'Нет заблокированных номеров.'))}`,
-    bot: () => `<form class="post-form narrow" data-form="settings"><div class="post-grid">${[['perDay', T('Bir nömrədən gündə elan', 'Объявлений с номера в день')], ['expireDays', T('Elanın müddəti, gün', 'Срок объявления, дней')], ['queueLow', T('Növbə: adi qiymətin bu qatından ucuz', 'Проверка: дешевле обычной цены в')], ['queueHigh', T('Növbə: bu qatından baha', 'Проверка: дороже в')], ['rejectLow', T('Rədd: bu qatından ucuz', 'Отказ: дешевле в')], ['rejectHigh', T('Rədd: bu qatından baha', 'Отказ: дороже в')], ['textSame', T('Mətn oxşarlığı (0-1)', 'Схожесть текста (0-1)')]].map(([k, t]) => input(k, t, 'type="number" step="0.01" min="0.01" required', a.bot[k])).join('')}</div><div class="post-nav"><span></span><button class="btn primary">${T('Yadda saxla', 'Сохранить')}</button></div></form>`,
+    home: () => {
+      const big = (n, text, q) => `<a class="count${n && q.tab !== 'listings' ? ' on' : ''}" href="${to(q)}"><b>${num(n)}</b><span>${text}</span></a>`;
+      const line = (text, k) => `<tr><th>${text}</th><td>${num(a.counts.day[k])}</td><td>${num(a.counts.week[k])}</td></tr>`;
+      return `<div class="counts">${big(a.counts.queue, T('yoxlama gözləyir', 'ждут проверки'), { tab: 'queue' })}${big(a.counts.reports, T('açıq şikayət', 'открытых жалоб'), { tab: 'reports' })}${big(a.counts.active, T('yayımda olan elan', 'опубликовано'), { tab: 'listings', status: 'active' })}</div>${notices}
+<table class="facts period"><thead><tr><td></td><th scope="col">${T('Bu gün', 'Сегодня')}</th><th scope="col">${T('Son 7 gün', '7 дней')}</th></tr></thead><tbody>${line(T('Yeni elanlar', 'Новые объявления'), 'listings')}${line(T('Yeni hesablar', 'Новые аккаунты'), 'users')}${line(T('Elana baxışlar', 'Просмотры объявлений'), 'views')}${line(T('Zəng düyməsi', 'Нажатия «Позвонить»'), 'call')}${line(T('WhatsApp düyməsi', 'Нажатия WhatsApp'), 'wa')}</tbody></table>
+<p class="meta">${T('Yalnız saytın öz bazasındakı saylar, Bakı vaxtı ilə. Nümunə elanlar sayılmır.', 'Только данные нашей базы, по бакинскому времени. Примеры не учитываются.')}</p>`;
+    },
+    queue: () => `${list(a.queue.map((l) => row(l, decisions(ctx, l))), T('Növbə boşdur.', 'Очередь пуста.'))}${a.counts.queue > a.queue.length ? `<p class="meta">${T(`Ən köhnə ${a.queue.length} elan göstərilir, cəmi ${a.counts.queue}.`, `Показаны ${a.queue.length} самых старых из ${a.counts.queue}.`)}</p>` : ''}`,
+    reports: () => list(a.reports.map((r) => (r.listing ? row(r.listing, `${btn('report-done', T('Baxıldı', 'Рассмотрено'), r.id, 'primary')}${decisions(ctx, r.listing).replace('btn primary', 'btn')}`, `<p class="reason">${T('Şikayət', 'Жалоба')}: ${esc(r.reason)}</p>`) : `<li><div class="grow"><strong>№${r.listing_id}</strong><p class="reason">${esc(r.reason)}</p></div><div class="mine-actions">${btn('report-done', T('Baxıldı', 'Рассмотрено'), r.id, 'primary')}</div></li>`)), T('Şikayət yoxdur.', 'Жалоб нет.')),
+    listings: () => `${finder(ctx, 'listings', T('Elan №, telefon, ad və ya ünvan', '№, телефон, имя или адрес'), Object.keys(STATUS).map((k) => [k, label(ctx.lang, STATUS, k)]))}<p class="meta">${T('Tapıldı', 'Найдено')}: <b data-total>${found.total}</b></p>${list(found.items.map((l) => row(l, decisions(ctx, l))), T('Uyğun elan tapılmadı.', 'Ничего не найдено.'))}${pager(ctx, found)}`,
+    users: () => `${finder(ctx, 'users', T('№, telefon, ad və ya e-poçt', '№, телефон, имя или почта'), [['active', T('Aktiv', 'Активные')], ['blocked', T('Bloklanıb', 'Заблокированы')], ['owner', T('Sahiblər', 'Собственники')], ['agency', T('Agentliklər', 'Агентства')], ['admin', T('Adminlər', 'Администраторы')]])}<p class="meta">${T('Tapıldı', 'Найдено')}: <b data-total>${found.total}</b></p>
+${list(found.items.map((u) => `<li><div class="grow"><strong>${esc(u.name)}</strong><span class="meta">№${u.id} · ${esc(u.email)}${u.phone ? ` · ${esc(u.phone)}` : ''}</span><span class="meta">${u.admin ? 'admin' : u.kind === 'agency' ? T('agentlik', 'агентство') : T('sahib', 'собственник')} · ${date(u.created)} · <a href="${to({ tab: 'listings', q: u.email })}">${T(`${u.listings} elan`, `объявлений: ${u.listings}`)}</a></span>${u.blocked ? `<span class="tag st-closed">${T('Bloklanıb', 'Заблокирован')}</span>` : ''}</div>${u.admin ? '' : `<div class="mine-actions">${btn(u.blocked ? 'user-unblock' : 'user-block', u.blocked ? T('Blokdan çıxar', 'Разблокировать') : T('Blokla', 'Заблокировать'), u.id)}${btn('erase-user', T('Tam sil', 'Удалить совсем'), u.id)}</div>`}</li>`), T('Uyğun hesab tapılmadı.', 'Ничего не найдено.'))}${pager(ctx, found)}
+<h2>${T('Bloklanmış nömrələr', 'Заблокированные номера')}</h2><form class="post-form narrow" data-form="block"><div class="post-grid">${input('phone', T('Telefon', 'Телефон'), 'type="tel" required')}${input('reason', T('Səbəb', 'Причина'))}</div><div class="post-nav"><span></span><button class="btn">${T('Blokla', 'Заблокировать')}</button></div></form>${list(a.blocked.map((b) => `<li><div class="grow"><strong>${esc(b.phone)}</strong><span class="meta">${esc(b.reason ?? '')}</span></div><div class="mine-actions">${btn('unblock', T('Blokdan çıxar', 'Разблокировать'), b.phone)}</div></li>`), T('Bloklanan nömrə yoxdur.', 'Нет заблокированных номеров.'))}`,
+    bot: () => `<section class="panel switch-row"><div><h2 id="manual-t">${T('Bütün elanları əvvəlcə mən təsdiq edim', 'Сначала я подтверждаю все объявления')}</h2><p class="meta">${a.manual ? T('Açıqdır: botdan keçən hər elan da növbəyə düşür və siz «Yayımla» deyənə qədər görünmür.', 'Включено: даже прошедшие бота объявления ждут вашего решения.') : T('Bağlıdır: botdan keçən elan dərhal yayımlanır, yalnız şübhəli elanlar sizə gəlir.', 'Выключено: прошедшие бота объявления публикуются сразу, к вам приходят только спорные.')}</p></div><button type="button" class="switch" role="switch" aria-checked="${a.manual}" aria-labelledby="manual-t" data-acc="manual" data-id="${a.manual ? '' : 1}"><i></i></button></section>
+<section class="panel"><h2>${T('Bildirişlər', 'Уведомления')}</h2><p class="meta">${T('Növbəyə elan və ya şikayət düşəndə gəlir. 15 dəqiqədə ən çoxu bir bildiriş, içində ümumi say.', 'Приходят, когда появляется объявление на проверку или жалоба. Не чаще одного за 15 минут, с общим числом.')}</p>
+<p>${!canNotify ? T('Bu brauzer və ya server bildiriş göstərə bilmir.', 'Этот браузер или сервер не поддерживает уведомления.') : btn('notify', T('Bu cihazda bildirişləri aç', 'Включить на этом устройстве'), '', 'primary')}</p>
+<p>${!a.telegram.on ? T('Telegram: bot açarı hələ əlavə olunmayıb.', 'Telegram: ключ бота ещё не добавлен.') : a.telegram.linked ? `${T('Telegram qoşulub.', 'Telegram подключён.')} ${btn('telegram-off', T('Ayır', 'Отключить'))}` : `${T('Telegram-a qoşmaq üçün botumuza bu mesajı yazın', 'Чтобы подключить Telegram, отправьте нашему боту')}: <code>/admin ${esc(a.telegram.code)}</code>`}</p></section>
+<h2>${T('Botun hədləri', 'Пороги бота')}</h2><form class="post-form narrow" data-form="settings"><div class="post-grid">${[['perDay', T('Bir nömrədən gündə elan', 'Объявлений с номера в день')], ['expireDays', T('Elanın müddəti, gün', 'Срок объявления, дней')], ['queueLow', T('Növbə: adi qiymətin bu qatından ucuz', 'Проверка: дешевле обычной цены в')], ['queueHigh', T('Növbə: bu qatından baha', 'Проверка: дороже в')], ['rejectLow', T('Rədd: bu qatından ucuz', 'Отказ: дешевле в')], ['rejectHigh', T('Rədd: bu qatından baha', 'Отказ: дороже в')], ['textSame', T('Mətn oxşarlığı (0-1)', 'Схожесть текста (0-1)')]].map(([k, t]) => input(k, t, 'type="number" step="0.01" min="0.01" required', a.bot[k])).join('')}</div><div class="post-nav"><span></span><button class="btn primary">${T('Yadda saxla', 'Сохранить')}</button></div></form>`,
     weekly: () => {
-      const chosen = a.listings.find((l) => l.id === a.weekly);
+      const { chosen } = a;
       return `<p class="lead">${T('Yalnız sahibinin razılıq verdiyi elanlar. Heç nə avtomatik paylaşılmır: hər paylaşım üçün sizin razılığınız lazımdır.', 'Только объявления с согласия автора. Ничего не публикуется автоматически: каждая публикация требует вашего решения.')}</p>
 ${chosen ? `<section class="result publish weekly"><h2>№${chosen.id}: ${esc(listingTitle(ctx.lang, chosen))}</h2><p>${btn('video', T('Video və şəkil hazırla', 'Сделать видео и картинку'), chosen.id, 'primary')} ${btn('weekly', T('Seçimi ləğv et', 'Отменить выбор'), '')}</p><div class="post-grid">${['az', 'ru'].map((g) => `<label class="wide"><span>${T('Mətn', 'Подпись')} ${g.toUpperCase()}</span><textarea rows="5" readonly data-caption="${g}">${esc(postText(chosen, g, app.boot.base || location.origin))}</textarea></label>`).join('')}</div></section>` : ''}
 ${list(a.candidates.map((l) => row(l, `<span class="meta">${T('xal', 'балл')} ${l.score}</span>${l.id === a.weekly ? `<b>${T('Seçilib', 'Выбрано')}</b>` : btn('weekly', T('Seç', 'Выбрать'), l.id)}`)), T('Razılıq verən elan hələ yoxdur.', 'Пока нет объявлений с согласием.'))}`;
@@ -133,8 +185,19 @@ ${list(a.candidates.map((l) => row(l, `<span class="meta">${T('xal', 'балл')
     const edit = items.find((x) => x.id === ctx.query.id);
     return `<div class="chips links">${items.map((x) => `<a href="${ctx.href(ctx.lang, 'admin', { tab: kind, id: x.id })}">${esc(x.name)}${x.verified ? ' ✓' : ''}</a>`).join('')}<a href="${ctx.href(ctx.lang, 'admin', { tab: kind })}">+ ${T('Yeni', 'Новая')}</a></div>${catalogForm(ctx, kind, edit ?? {}, a.catalog)}`;
   };
-  return page(title, `<nav class="tabs">${TABS.map(([k, az, ru]) => `<a href="${ctx.href(ctx.lang, 'admin', { tab: k })}"${k === tab ? ' aria-current="page"' : ''}>${T(az, ru)}${badge[k] ? ` <b>${badge[k]}</b>` : ''}</a>`).join('')}</nav>${(views[tab] ?? views.queue)()}`);
+  if (tab === 'elan' && state.one) return { ...page(title, ''), html: `<div class="full-view"><a class="btn back-link" href="${to({ tab: PANEL_BACK.includes(state.from) ? state.from : 'queue' })}">${icon.left}${T('Panelə qayıt', 'Назад в панель')}</a>${fullView(ctx, state.one)}</div>` };
+  const now = views[tab] ? tab : 'home';
+  return page(title, `<label class="tab-pick"><span>${T('Bölmə', 'Раздел')}</span><select data-tab-pick>${TABS.map(([k, az, ru]) => `<option value="${k}"${k === now ? ' selected' : ''}>${T(az, ru)}${badge[k] ? ` (${badge[k]})` : ''}</option>`).join('')}</select></label>
+<nav class="tabs panel-tabs">${TABS.map(([k, az, ru]) => `<a href="${to({ tab: k })}"${k === now ? ' aria-current="page"' : ''}>${T(az, ru)}${badge[k] ? ` <b>${badge[k]}</b>` : ''}</a>`).join('')}</nav>${views[now]()}`);
 }
+const PANEL_BACK = ['queue', 'reports', 'listings', 'weekly'];
+
+// A listing the panel has on screen, wherever it came from.
+const known = (id) => [state.one?.listing, ...(state.admin?.queue ?? []), ...(state.admin?.reports ?? []).map((r) => r.listing), ...(state.list?.items ?? []), state.admin?.chosen, ...(state.admin?.candidates ?? [])].find((l) => l?.poster && l.id === +id);
+
+// The normal posting form, filled in with somebody's listing.
+const toDraft = (l) => ({ ...blank(), ...l, price: l.price || '', area: l.area || '', sot: l.sot || '', rooms: l.rooms || '', floor: l.floor || '', floors: l.floors || '', land: l.land ?? { boundary: [] }, complex: l.complex ?? '', text: l.text ?? l.desc?.az ?? l.desc ?? '', textRu: l.desc?.ru ?? '', photos: [...(l.photos ?? [])], hashes: [...(l.hashes ?? [])], kind: l.poster.kind, name: l.poster.name, phone: l.poster.phone, id: l.id, step: 0, agree: false });
+export const editDraft = async (id) => ({ ...toDraft((await api('admin/listing/' + id)).listing), editing: true });
 
 /* ---------- dialogs ---------- */
 function dialog(html) {
@@ -176,6 +239,52 @@ export function reportDialog(id) {
     e.preventDefault();
     try { await api('report', { id, reason: e.target.reason.value }); d.close(); app.toast(T('Şikayət admin növbəsinə göndərildi.', 'Жалоба отправлена администратору.')); }
     catch (err) { fail(err); }
+  });
+}
+
+// "Are you sure?" in our own window; the promise is true only for the button.
+function ask(title, text, yes, danger = true) {
+  const d = dialog(`<h2>${title}</h2><p>${text}</p><p class="actions"><button type="button" class="btn ${danger ? 'danger' : 'primary'}" data-yes>${yes}</button><button type="button" class="btn" data-no>${tr(app.ctx().lang)('Ləğv et', 'Отмена')}</button></p>`);
+  return new Promise((done) => {
+    d.querySelector('[data-yes]').addEventListener('click', () => { done(true); d.close(); });
+    d.querySelector('[data-no]').addEventListener('click', () => d.close());
+    d.addEventListener('close', () => done(false));
+  });
+}
+
+// Ready reasons are stored as codes, so the owner reads them in their own language.
+const ASK = ['askPhotos', 'askPrice', 'askAddress', 'askText', 'askAds', 'askTwice'];
+function returnDialog(id) {
+  const { lang } = app.ctx(), T = tr(lang), l = known(id);
+  const d = dialog(`<h2>${T('Niyə qaytarılır?', 'Почему возвращаем?')}</h2>${l ? `<p class="meta">№${l.id} · ${esc(listingTitle(lang, l))}</p>` : ''}<form><div class="ready">${ASK.map((c) => `<label class="check"><input type="checkbox" name="code" value="${c}"><span>${esc(message(lang, c))}</span></label>`).join('')}</div><label><span>${T('Öz sözünüzlə (istəyə görə)', 'Своими словами (необязательно)')}</span><textarea name="own" rows="3" maxlength="300"></textarea></label><p class="actions"><button class="btn primary" disabled>${T('Sahibinə qaytar', 'Вернуть автору')}</button></p></form>`);
+  const form = d.querySelector('form'), button = form.querySelector('button');
+  const read = () => { const f = new FormData(form); return [...f.getAll('code'), f.get('own').trim()].filter(Boolean); };
+  form.addEventListener('input', () => { button.disabled = !read().length; });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault(); button.disabled = true;
+    try { await act('admin/listing', { id, action: 'return', reasons: read() }); d.close(); app.toast(T('Elan sahibinə qaytarıldı.', 'Объявление возвращено автору.')); }
+    catch (err) { fail(err); button.disabled = false; }
+  });
+}
+
+// Permanent, so the admin types the e-mail of the account or the number of the listing first.
+function eraseDialog(kind, x) {
+  const T = tr(app.ctx().lang), user = kind === 'user', expect = user ? x.email : String(x.id);
+  const what = user
+    ? T('Hesab, onun bütün elanları, şəkilləri, girişləri və bildiriş abunəlikləri silinəcək.', 'Будут удалены аккаунт, все его объявления, фото, входы и подписки на уведомления.') + (x.agency_id ? ' ' + T('Bu, agentliyin son hesabıdırsa, agentliyin səhifəsi və bütün elanları da silinəcək.', 'Если это последний аккаунт агентства, удалятся и его страница, и все его объявления.') : '')
+    : T('Elan, onun şəkilləri, statistikası və şikayətləri silinəcək.', 'Будут удалены объявление, его фото, статистика и жалобы.');
+  const d = dialog(`<h2>${user ? T('Hesabı tam sil', 'Удалить аккаунт совсем') : T('Elanı tam sil', 'Удалить объявление совсем')}</h2><p><strong>${esc(user ? x.name : listingTitle(app.ctx().lang, x))}</strong></p><p>${what} ${T('Geri qaytarmaq olmur.', 'Вернуть будет нельзя.')}</p>
+<form><label><span>${user ? T('Təsdiq üçün e-poçtu yazın', 'Для подтверждения введите почту') : T('Təsdiq üçün elanın nömrəsini yazın', 'Для подтверждения введите номер объявления')}: <b>${esc(expect)}</b></span><input name="confirm" autocomplete="off" autocapitalize="off" spellcheck="false" required></label><p class="actions"><button class="btn danger" disabled>${T('Həmişəlik sil', 'Удалить навсегда')}</button></p></form>`);
+  const form = d.querySelector('form'), button = form.querySelector('button');
+  form.addEventListener('input', () => { button.disabled = form.confirm.value.trim().toLowerCase() !== expect.toLowerCase(); });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault(); button.disabled = true;
+    try {
+      const r = await api('admin/erase-' + kind, { id: x.id, confirm: form.confirm.value });
+      d.close();
+      if (state.one && app.ctx().query.tab === 'elan') app.go('admin', { tab: state.from || 'queue' }); else { await app.refresh(); app.show(true); }
+      app.toast(T(`Silindi. Elan: ${r.listings}, şəkil: ${r.photos}.`, `Удалено. Объявлений: ${r.listings}, фото: ${r.photos}.`));
+    } catch (err) { fail(err); button.disabled = false; }
   });
 }
 
@@ -231,21 +340,21 @@ function download(blob, name) {
 const ACTIONS = {
   logout: async () => { await api('logout', {}); await app.refresh(); app.go('daxil-ol'); },
   notify: async () => { const T = tr(app.ctx().lang); app.toast((await subscribe(null)) ? T('Bildirişlər açıldı.', 'Уведомления включены.') : T('Bu cihazda bildiriş açılmadı.', 'Не удалось включить уведомления.')); },
-  edit: (id) => {
-    const l = state.me.listings.find((x) => x.id === +id);
-    app.edit({ ...blank(), ...l, price: l.price || '', area: l.area || '', sot: l.sot || '', rooms: l.rooms || '', floor: l.floor || '', floors: l.floors || '', land: l.land ?? { boundary: [] }, complex: l.complex ?? '', text: l.text ?? l.desc?.az ?? l.desc ?? '', textRu: l.desc?.ru, photos: [...(l.photos ?? [])], hashes: [...(l.hashes ?? [])], kind: l.poster.kind, name: l.poster.name, phone: l.poster.phone, id: l.id, step: 0, agree: false });
-  },
+  edit: (id) => app.edit(toDraft(state.me.listings.find((x) => x.id === +id))),
   renew: (id) => act(`listings/${id}/renew`, {}), done: (id) => act(`listings/${id}/done`, {}), close: (id) => act(`listings/${id}/close`, {}),
-  approve: (id) => act('admin/listing', { id, action: 'approve' }),
-  return: (id) => { const reason = prompt(tr(app.ctx().lang)('Elan sahibinə səbəbi yazın:', 'Напишите причину для автора:')); if (reason) return act('admin/listing', { id, action: 'return', reason }); },
-  'close-listing': (id) => act('admin/listing', { id, action: 'close' }),
-  block: (phone) => { if (confirm(tr(app.ctx().lang)(`${phone} bloklansın? Bu nömrənin bütün elanları bağlanacaq.`, `Заблокировать ${phone}? Все объявления с этим номером закроются.`))) return act('admin/block', { phone }); },
+  approve: async (id) => { await act('admin/listing', { id, action: 'approve' }); app.toast(tr(app.ctx().lang)('Elan yayımlandı.', 'Объявление опубликовано.')); },
+  return: (id) => returnDialog(+id),
+  'close-listing': async (id) => { const T = tr(app.ctx().lang); if (await ask(T('Elan bağlansın?', 'Закрыть объявление?'), T('Saytda görünməyəcək, sonra yayıma qaytara bilərsiniz.', 'Оно исчезнет с сайта, позже его можно вернуть.'), T('Bağla', 'Закрыть'), false)) return act('admin/listing', { id, action: 'close' }); },
+  block: async (phone) => { const T = tr(app.ctx().lang); if (await ask(T('Nömrə bloklansın?', 'Заблокировать номер?'), T(`${esc(phone)}: bu nömrənin bütün elanları bağlanacaq.`, `${esc(phone)}: все объявления с этим номером закроются.`), T('Blokla', 'Заблокировать'))) return act('admin/block', { phone }); },
+  manual: async (on) => { const T = tr(app.ctx().lang); await act('admin/manual', { on: !!on }); app.toast(on ? T('Bundan sonra hər elan əvvəlcə sizə gələcək.', 'Теперь каждое объявление сначала приходит к вам.') : T('Botdan keçən elanlar dərhal yayımlanacaq.', 'Прошедшие бота объявления публикуются сразу.')); },
+  'telegram-off': () => act('admin/telegram-off', {}),
   unblock: (phone) => act('admin/unblock', { phone }),
   'report-done': (id) => act('admin/report', { id }),
   'user-block': (id) => act('admin/user', { id, blocked: true }), 'user-unblock': (id) => act('admin/user', { id, blocked: false }),
+  'erase-user': (id) => eraseDialog('user', state.list.items.find((u) => u.id === +id)), 'erase-listing': (id) => eraseDialog('listing', known(id)),
   weekly: (id) => act('admin/weekly', { id: id || null }),
-  video: (id) => videoDialog(state.admin.listings.find((l) => l.id === +id)),
-  'catalog-remove': async (ref) => { const [kind, id] = ref.split(':'); if (!confirm(tr(app.ctx().lang)('Silinsin?', 'Удалить?'))) return; await act('admin/catalog', { kind, remove: true, data: { id, name: id } }); app.go('admin', { tab: kind }); },
+  video: (id) => videoDialog(known(id)),
+  'catalog-remove': async (ref) => { const [kind, id] = ref.split(':'); const T = tr(app.ctx().lang); if (!(await ask(T('Silinsin?', 'Удалить?'), T('Bu səhifə saytdan silinəcək.', 'Эта страница исчезнет с сайта.'), T('Sil', 'Удалить')))) return; await act('admin/catalog', { kind, remove: true, data: { id, name: id } }); app.go('admin', { tab: kind }); },
   template: () => download(writeXlsx([HEADERS, ['1', 'Mənzil', 'Satış', 'Yasamal', 'İnşaatçılar metrosu yaxınlığı', '', '65', '2', '145000', 'Çıxarış', 'Nümunə sətir: öz mətninizi yazın.', 'Пример строки: напишите свой текст.', '+994 50 123 45 67', 'Ad', '1-1.jpg; 1-2.jpg']]), 'unvanim-sablon.xlsx'),
   'check-import': () => runImport(true), 'run-import': () => runImport(false),
 };
@@ -253,6 +362,7 @@ async function act(path, body) { await api(path, body); await app.refresh(); app
 
 const FORMS = {
   login: (v) => signInWith('login', v), register: (v) => signInWith('register', v),
+  find: (v, form) => app.go('admin', Object.fromEntries(Object.entries({ tab: form.dataset.tab, q: v.q.trim(), status: v.status }).filter(([, x]) => x))),
   agent: (v) => act('agency/agents', v), block: (v) => act('admin/block', v), settings: (v) => act('admin/settings', v),
   catalog: async (v, form) => {
     const { kind } = form.dataset, ctx = app.ctx();
@@ -297,6 +407,8 @@ function bind() {
     if (button) button.disabled = false;
   });
   root.addEventListener('change', async (e) => {
+    if (e.target.matches('[data-tab-pick]')) return app.go('admin', { tab: e.target.value });
+    if (e.target.matches('form[data-form="find"] select')) return e.target.form.requestSubmit();
     const form = e.target.closest('form[data-form="import"]');
     if (!form) return;
     const im = state.import, T = tr(app.ctx().lang);
