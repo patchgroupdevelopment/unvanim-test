@@ -5,6 +5,6 @@ self.addEventListener('fetch', () => {});
 self.addEventListener('push', (e) => e.waitUntil((async () => {
   const sub = await self.registration.pushManager.getSubscription();
   const items = sub ? await (await fetch('/api/push/pending?endpoint=' + encodeURIComponent(sub.endpoint))).json() : [];
-  for (const n of items.length ? items : [{ title: 'Ünvanim.az', url: '/az/' }]) await self.registration.showNotification(n.title, { icon: '/icon-192.png', data: n.url });
+  for (const n of items.length ? items : [{ title: 'Unvanim.az', url: '/az/' }]) await self.registration.showNotification(n.title, { icon: '/icon-192.png', data: n.url });
 })()));
 self.addEventListener('notificationclick', (e) => { e.notification.close(); e.waitUntil(self.clients.openWindow(e.notification.data || '/az/')); });

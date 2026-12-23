@@ -32,7 +32,7 @@ export async function load(path, me) {
   if (path === 'admin') state.admin = me?.admin ? await api('admin') : null;
 }
 
-const page = (title, html) => ({ title: `${title} — Ünvanim.az`, desc: '', private: true, html: `${head(title)}${html}` });
+const page = (title, html) => ({ title: `${title} — Unvanim.az`, desc: '', private: true, html: `${head(title)}${html}` });
 const input = (name, text, attrs = '', value = '') => `<label><span>${text}</span><input name="${name}" value="${esc(value)}" ${attrs}></label>`;
 const area = (name, text, value = '') => `<label class="wide"><span>${text}</span><textarea name="${name}" rows="3">${esc(value)}</textarea></label>`;
 const select = (name, text, pairs, cur) => `<label><span>${text}</span><select name="${name}">${pairs.map(([v, t]) => `<option value="${esc(v)}"${String(cur ?? '') === String(v) ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
@@ -87,8 +87,8 @@ export function importPage(ctx) {
   const count = (k) => r.report.filter((x) => x.outcome === k).length;
   return page(title, `<p class="lead">${T('Hər sətir bir elandır (ən çoxu 50). Şəkilləri «Şəkillər» sütununda adı ilə yazın və ya fayl adını sətrin nömrəsi ilə başlayın: 3-1.jpg.', 'Одна строка: одно объявление (до 50). Укажите имена фото в колонке «Şəkillər» или начните имя файла с номера строки: 3-1.jpg.')}</p>
 <p>${btn('template', T('Şablonu yüklə', 'Скачать шаблон'))}</p>
-<form class="post-form" data-form="import"><div class="post-grid"><label class="upload wide"><span>${T('Excel faylı (.xlsx)', 'Файл Excel (.xlsx)')}${im.rows ? `: ${im.rows.length} ${T('sətir', 'строк')}` : ''}</span><input type="file" name="sheet" accept=".xlsx"></label>
-<label class="upload wide"><span>${T('Şəkillər', 'Фото')}: ${Object.keys(im.photos).length}</span><input type="file" name="pictures" accept="image/*" multiple></label></div>
+<form class="post-form" data-form="import"><div class="post-grid"><label class="upload pickfile"><input type="file" name="sheet" accept=".xlsx"><b>${T('Excel faylı (.xlsx)', 'Файл Excel (.xlsx)')}</b><span class="btn">${T('Fayl seçin', 'Выбрать файл')}</span><small>${im.rows ? `${esc(im.name)}: ${im.rows.length} ${T('sətir', 'строк')}` : T('Fayl seçilməyib', 'Файл не выбран')}</small></label>
+<label class="upload pickfile"><input type="file" name="pictures" accept="image/*" multiple><b>${T('Şəkillər', 'Фото')}</b><span class="btn">${T('Şəkilləri seçin', 'Выбрать фото')}</span><small>${Object.keys(im.photos).length ? `${T('Şəkillər', 'Фото')}: ${Object.keys(im.photos).length}` : T('Şəkil seçilməyib', 'Фото не выбраны')}</small></label></div>
 <p class="form-error" role="status" id="import-progress"></p>
 <div class="post-nav">${btn('check-import', T('Yoxla (yadda saxlamır)', 'Проверить (без сохранения)'))}${r?.dry && count('return') < r.report.length ? btn('run-import', T('İdxal et', 'Импортировать'), '', 'primary') : '<span></span>'}</div></form>
 ${r ? `<h2>${r.dry ? T('Yoxlama hesabatı', 'Отчёт проверки') : T('İdxal nəticəsi', 'Результат импорта')}</h2><p class="badges"><span class="tag st-active">${outcome.publish[r.dry ? 0 : 1]}: ${count('publish')}</span><span class="tag st-review">${outcome.queue[r.dry ? 0 : 1]}: ${count('queue')}</span><span class="tag st-returned">${outcome.return[r.dry ? 0 : 1]}: ${count('return')}</span></p>
@@ -301,7 +301,7 @@ function bind() {
     if (!form) return;
     const im = state.import, T = tr(app.ctx().lang);
     try {
-      if (e.target.name === 'sheet') im.rows = await readXlsx(await e.target.files[0].arrayBuffer());
+      if (e.target.name === 'sheet') { const file = e.target.files[0]; if (!file) return; im.rows = await readXlsx(await file.arrayBuffer()); im.name = file.name; }
       if (e.target.name === 'pictures') Object.assign(im.photos, await uploadAll([...e.target.files], form.querySelector('#import-progress')));
       im.report = null; app.show(true);
     } catch (err) { err.code ? fail(err) : app.toast(T('Fayl oxunmadı.', 'Файл не прочитан.')); }

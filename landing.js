@@ -1,5 +1,5 @@
 // Search pages with their own address: /az/satiliq/menzil/2-otaqli/xirdalan. Pure functions, used by the pages, the sitemap and the index rules.
-import { tr, num, money, date, slugify, DISTRICTS, METRO_RU, isLand, unitPrice } from './core.js';
+import { tr, num, dec, money, date, slugify, DISTRICTS, METRO_RU, SETTLEMENTS, townsOf, isLand, unitPrice } from './core.js';
 
 export const LAND_DEALS = { satiliq: ['Satılıq', 'на продажу'], kiraye: ['Kirayə', 'в аренду'] };
 // az plural, ru plural, short az, short ru, listing types, filter for the full search page
@@ -12,17 +12,6 @@ export const LAND_TYPES = {
 };
 const ROOMS = { '1-otaqli': 1, '2-otaqli': 2, '3-otaqli': 3, '4-otaqli': 4 }; // the last one means 4 and more
 
-// Settlements by district. A listing belongs to one only when its own address names it and the district agrees.
-const SETTLEMENTS = {
-  abseron: [['Xırdalan', 'Хырдалан', 'в Хырдалане'], ['Masazır', 'Масазыр'], ['Saray', 'Сарай'], ['Novxanı', 'Новханы'], ['Mehdiabad', 'Мехтиабад'], ['Digah', 'Дигях'], ['Məmmədli', 'Мамедли'], ['Fatmayı', 'Фатмаи'], ['Görədil', 'Горадиль'], ['Hökməli', 'Хокмели'], ['Ceyranbatan', 'Джейранбатан'], ['Qobu', 'Гобу'], ['Güzdək', 'Гюздек']],
-  bineqedi: [['Biləcəri', 'Биладжары'], ['Rəsulzadə', 'Расулзаде'], ['Xocəsən', 'Ходжасан'], ['Sulutəpə', 'Сулутепе']],
-  qaradag: [['Lökbatan', 'Локбатан'], ['Səngəçal', 'Сангачал'], ['Ələt', 'Алят'], ['Müşfiqabad', 'Мушфигабад'], ['Qızıldaş', 'Гызылдаш'], ['Puta', 'Пута']],
-  xezer: [['Mərdəkan', 'Мардакян'], ['Buzovna', 'Бузовна'], ['Binə', 'Бина'], ['Şüvəlan', 'Шувелан'], ['Qala', 'Гала'], ['Zirə', 'Зиря'], ['Türkan', 'Тюркян'], ['Şağan', 'Шаган']],
-  sabuncu: [['Bilgəh', 'Бильгя'], ['Pirşağı', 'Пиршаги'], ['Nardaran', 'Нардаран'], ['Maştağa', 'Маштага'], ['Kürdəxanı', 'Кюрдаханы'], ['Zabrat', 'Забрат'], ['Bakıxanov', 'Бакиханов'], ['Ramana', 'Рамана'], ['Balaxanı', 'Балаханы']],
-  suraxani: [['Hövsan', 'Говсан'], ['Qaraçuxur', 'Гарачухур'], ['Əmircan', 'Амираджан'], ['Bülbülə', 'Бюльбюля'], ['Yeni Günəşli', 'Ени Гюнешли'], ['Zığ', 'Зых']],
-  sebail: [['Badamdar', 'Бадамдар'], ['Bibiheybət', 'Биби-Эйбат']],
-  nizami: [['Keşlə', 'Кешля']],
-};
 const locative = (w) => w + (/[aıou][^aeəıioöuü]*$/i.test(w) ? 'da' : 'də');
 const PLACES = {};
 for (const d of DISTRICTS) PLACES[d.slug] = d.slug === 'sumqayit' ? { kind: 'district', az: d.az, ru: d.ru, inAz: 'Sumqayıtda', inRu: 'в Сумгаите', district: d.slug }
@@ -34,8 +23,7 @@ export { PLACES };
 export function placesOf(l) {
   const out = [];
   if (PLACES[l.district]) out.push(l.district);
-  const text = `-${slugify(`${l.place?.az ?? ''} ${l.address ?? ''}`)}-`;
-  for (const [az] of SETTLEMENTS[l.district] ?? []) if (text.includes(`-${slugify(az)}-`)) out.push(slugify(az));
+  for (const [az] of townsOf(l)) out.push(slugify(az));
   if (l.metro && METRO_RU[l.metro]) out.push('metro-' + slugify(l.metro));
   return out;
 }
@@ -83,7 +71,7 @@ export function landingTrail(lang, p) {
 }
 
 const span = (values, f = num) => { const a = Math.min(...values), b = Math.max(...values); return f(a) === f(b) ? f(a) : `${f(a)} – ${f(b)}`; };
-const area = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
+const area = (v) => dec(Math.round(v * 10) / 10);
 // Sentences computed from the listings on the page; nothing here is written by hand.
 export function facts(lang, list) {
   const T = tr(lang), out = [], by = (d) => list.filter((l) => l.deal === d);

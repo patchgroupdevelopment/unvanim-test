@@ -27,7 +27,7 @@ export function filterListings(list, q = {}) {
     if (amax != null && size > amax) return false;
     if (q.rooms && (q.rooms === '4' ? l.rooms < 4 : l.rooms !== +q.rooms)) return false;
     if (q.build === 'new' && !l.newBuild) return false;
-    if (q.build === 'old' && (l.newBuild || isLand(l))) return false;
+    if (q.build === 'old' && l.newBuild !== false) return false;
     if (q.doc && l.doc !== q.doc) return false;
     if (q.mortgage && !l.mortgage) return false;
     if (q.repair && l.repair !== q.repair) return false;

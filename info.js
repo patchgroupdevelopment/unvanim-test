@@ -24,8 +24,8 @@ export const infoLinks = (ctx, keys = Object.keys(INFO)) => keys.map((k) => `<a 
 // A page is { lead, desc, parts: [[heading, ...blocks]] }. A string block is a paragraph, an array is a list.
 const PAGES = {
   haqqimizda: (T, a) => ({
-    lead: T('Ünvanim.az Azərbaycanda ev, torpaq və obyekt elanları üçün pulsuz portaldır.', 'Ünvanim.az — бесплатный портал объявлений о жилье, земле и коммерческой недвижимости в Азербайджане.'),
-    desc: T('Ünvanim.az nədir, kimlər üçündür və necə işləyir: pulsuz əmlak elanları, avtomatik yoxlama, xəritə.', 'Что такое Ünvanim.az, для кого он и как работает: бесплатные объявления о недвижимости, автоматическая проверка, карта.'),
+    lead: T('Unvanim.az Azərbaycanda ev, torpaq və obyekt elanları üçün pulsuz portaldır.', 'Unvanim.az — бесплатный портал объявлений о жилье, земле и коммерческой недвижимости в Азербайджане.'),
+    desc: T('Unvanim.az nədir, kimlər üçündür və necə işləyir: pulsuz əmlak elanları, avtomatik yoxlama, xəritə.', 'Что такое Unvanim.az, для кого он и как работает: бесплатные объявления о недвижимости, автоматическая проверка, карта.'),
     parts: [
       [T('Nə üçün yaratdıq', 'Зачем мы это сделали'),
         T('Ev axtaran adam qiyməti, sahəni, yeri və sənədi bir baxışda görməlidir. Ona görə hər elan eyni qaydada yazılır: qiymət və sahə məcburidir, sənədin növü və təmir ayrıca sahələrdədir, yer isə xəritədədir.', 'Человек, который ищет жильё, должен сразу видеть цену, площадь, место и документ. Поэтому все объявления устроены одинаково: цена и площадь обязательны, вид документа и ремонт указаны в отдельных полях, место отмечено на карте.')],
@@ -46,7 +46,7 @@ const PAGES = {
   }),
   suallar: (T, a, cfg) => ({
     lead: T('Ən çox lazım olan cavablar.', 'Короткие ответы на частые вопросы.'),
-    desc: T('Ünvanim.az haqqında suallar: elan vermək pulsuzdurmu, elan nə qədər qalır, niyə geri qayıdır, necə silinir.', 'Вопросы об Ünvanim.az: бесплатно ли размещение, сколько висит объявление, почему его возвращают и как удалить.'),
+    desc: T('Unvanim.az haqqında suallar: elan vermək pulsuzdurmu, elan nə qədər qalır, niyə geri qayıdır, necə silinir.', 'Вопросы об Unvanim.az: бесплатно ли размещение, сколько висит объявление, почему его возвращают и как удалить.'),
     faq: [
       [T('Elan vermək pulludur?', 'Размещение платное?'), T('Xeyr. Elan vermək, düzəltmək və yeniləmək pulsuzdur. Ödənişli paket yoxdur.', 'Нет. Размещение, изменение и продление бесплатны. Платных пакетов нет.')],
       [T('Elan vermək üçün nə lazımdır?', 'Что нужно для объявления?'), T('Əmlakın növü, rayon, ünvan, qiymət, sahə, ən azı bir şəkil, adınız və Azərbaycan mobil nömrəniz. Mənzil və ev üçün otaq sayı da lazımdır. Bir elana 10 şəkilə qədər əlavə etmək olar.', 'Тип недвижимости, район, адрес, цена, площадь, хотя бы одно фото, имя и мобильный номер Азербайджана. Для квартиры и дома нужно ещё число комнат. В одно объявление можно добавить до 10 фото.')],
@@ -54,7 +54,7 @@ const PAGES = {
       [T('Elanım niyə geri qayıtdı?', 'Почему объявление вернулось?'), T(`Səbəb elanın yanında yazılır, məsələn şəkil yoxdur və ya qiymət səhvdir. Düzəldib yenidən göndərin. Bütün səbəblər ${a('qaydalar', 'qaydalar səhifəsindədir')}.`, `Причина написана рядом с объявлением: например, нет фото или ошибка в цене. Исправьте и отправьте снова. Все причины есть ${a('qaydalar', 'в правилах')}.`)],
       [T('Elan nə qədər qalır?', 'Сколько висит объявление?'), T(`${cfg.expireDays} gün. Əmlak hələ aktualdırsa, elanı «Mənim elanlarım» bölməsində pulsuz yeniləyin.`, `${cfg.expireDays} дней. Если предложение ещё актуально, продлите его бесплатно в разделе «Мои объявления».`)],
       [T('Elanı necə düzəldim və ya bağlayım?', 'Как изменить или закрыть объявление?'), T(`${a('kabinet', '«Mənim elanlarım»')} bölməsində hər elanın altında «Redaktə et» və «Bağla» düymələri var.`, `В разделе ${a('kabinet', '«Мои объявления»')} под каждым объявлением есть кнопки «Изменить» и «Закрыть».`)],
-      [T('«Yoxlanıb» nişanı nə deməkdir?', 'Что значит «Проверено»?'), T('Elan avtomatik yoxlamadan keçib. Bu, sənədlərin və sahibliyin yoxlanması demək deyil.', 'Объявление прошло автоматическую проверку. Это не проверка документов и права собственности.')],
+      [T('«Avtomatik yoxlamadan keçib» nişanı nə deməkdir?', 'Что значит «Прошло автоматическую проверку»?'), T('Sistem sahələri, telefon formatını, qiyməti və təkrarları yoxlayıb. Bu, sənədlərin və sahibliyin yoxlanması demək deyil.', 'Система проверила поля, формат телефона, цену и повторы. Это не проверка документов и права собственности.')],
       [T('Səhv və ya saxta elan gördüm. Nə edim?', 'Я вижу ошибочное или фальшивое объявление. Что делать?'), T('Elan səhifəsində «Şikayət et» düyməsini basın və səbəbi yazın. Şikayəti admin görür.', 'Нажмите «Пожаловаться» на странице объявления и напишите причину. Жалобу увидит администратор.')],
       [T('Seçilmiş elanlar niyə başqa telefonda görünmür?', 'Почему избранного нет на другом телефоне?'), T('Seçilmişlər, müqayisə və yadda saxlanan axtarışlar yalnız istifadə etdiyiniz cihazda saxlanılır.', 'Избранное, сравнение и сохранённые поиски хранятся только на том устройстве, где вы их добавили.')],
       [T('Agentliyik, elanlarımız çoxdur. Hamısını tək-tək yazaq?', 'Мы агентство, объявлений много. Вносить по одному?'), T(`Yox. Excel şablonunu doldurub 50 elana qədər bir dəfəyə yükləyə bilərsiniz. Ətraflı: ${a('agentlikler-ucun', 'agentliklər üçün')}.`, `Нет. Заполните шаблон Excel и загрузите до 50 объявлений за раз. Подробнее: ${a('agentlikler-ucun', 'агентствам')}.`)],
@@ -63,7 +63,7 @@ const PAGES = {
   }),
   qaydalar: (T, a, cfg) => ({
     lead: T('Elan pulsuzdur. Hər elanı yayımdan əvvəl bot yoxlayır, mübahisəli hallara admin baxır.', 'Размещение бесплатно. Каждое объявление до публикации проверяет бот, спорные случаи смотрит администратор.'),
-    desc: T('Ünvanim.az-da elan yerləşdirmə qaydaları: bot nəyi yoxlayır, elan nə vaxt geri qayıdır və neçə gün qalır.', 'Правила размещения на Ünvanim.az: что проверяет бот, когда объявление возвращается и сколько дней оно активно.'),
+    desc: T('Unvanim.az-da elan yerləşdirmə qaydaları: bot nəyi yoxlayır, elan nə vaxt geri qayıdır və neçə gün qalır.', 'Правила размещения на Unvanim.az: что проверяет бот, когда объявление возвращается и сколько дней оно активно.'),
     parts: [
       [T('Əsas qaydalar', 'Главное'), [
         T('Yalnız özünüzə aid və ya sahibinin razılığı olan əmlakı yerləşdirin.', 'Размещайте только своё имущество или имущество с согласия собственника.'),
@@ -76,7 +76,7 @@ const PAGES = {
         T('Qiymət və sahə. Torpaq üçün sahə sotla yazılır.', 'Цена и площадь. Для земли площадь указывают в сотках.'),
         T('Mənzil, ev və bağ üçün otaq sayı.', 'Для квартиры, дома и дачи — число комнат.'),
         T('Ən azı 1, ən çoxu 10 şəkil.', 'От 1 до 10 фото.'),
-        T('Adınız və Azərbaycan mobil nömrəsi, məsələn +994 50 123 45 67.', 'Имя и мобильный номер Азербайджана, например +994 50 123 45 67.')]],
+        T('Adınız və Azərbaycan mobil nömrəsi, məsələn +994 50 234 56 78.', 'Имя и мобильный номер Азербайджана, например +994 50 234 56 78.')]],
       [T('Elan nə vaxt geri qayıdır', 'Когда объявление возвращается'), [
         T('Məcburi sahə boşdur və ya telefon düzgün deyil.', 'Не заполнено обязательное поле или неверный телефон.'),
         T('Mətndə qadağan olunmuş söz var (qumar, narkotik, intim xidmətlər).', 'В тексте есть запрещённое слово (азартные игры, наркотики, интимные услуги).'),
@@ -91,16 +91,16 @@ const PAGES = {
         T('Mətn başqa elanın mətninə çox oxşayır.', 'Текст очень похож на другое объявление.')],
         T('Admin elanı yayımlayır və ya səbəbini yazıb qaytarır.', 'Администратор публикует объявление или возвращает его с указанием причины.')],
       [T('Müddət', 'Срок'), T(`Elan ${cfg.expireDays} gün aktiv qalır. Yeniləsəniz, müddət yenidən başlayır. Yeniləməsəniz, elan saytdan çıxır, amma «Mənim elanlarım» bölməsində qalır.`, `Объявление активно ${cfg.expireDays} дней. Если продлить, срок начнётся заново. Если нет, оно уйдёт с сайта, но останется в разделе «Мои объявления».`)],
-      [T('«Yoxlanıb» nişanı', 'Значок «Проверено»'), T('Bu nişan yalnız avtomatik yoxlamanı bildirir. Mülkiyyət hüququ və sənədlər yoxlanılmır.', 'Значок означает только автоматическую проверку. Право собственности и документы не проверяются.')],
+      [T('«Avtomatik yoxlamadan keçib» nişanı', 'Значок «Прошло автоматическую проверку»'), T('Bu nişan yalnız avtomatik yoxlamanı bildirir. Mülkiyyət hüququ və sənədlər yoxlanılmır.', 'Значок означает только автоматическую проверку. Право собственности и документы не проверяются.')],
     ],
     cta: [['elan-ver', 'Pulsuz elan ver', 'Подать бесплатно']],
   }),
   sertler: (T, a) => ({
     lead: T('Saytdan istifadə etməklə bu şərtləri qəbul edirsiniz.', 'Пользуясь сайтом, вы принимаете эти условия.'),
-    desc: T('Ünvanim.az saytından istifadə şərtləri: elan sahibinin və alıcının məsuliyyəti, saytın rolu, məzmun və bloklama.', 'Условия использования Ünvanim.az: ответственность автора и покупателя, роль сайта, содержание и блокировка.'),
+    desc: T('Unvanim.az saytından istifadə şərtləri: elan sahibinin və alıcının məsuliyyəti, saytın rolu, məzmun və bloklama.', 'Условия использования Unvanim.az: ответственность автора и покупателя, роль сайта, содержание и блокировка.'),
     parts: [
       [T('Saytın rolu', 'Роль сайта'),
-        T('Ünvanim.az elan lövhəsidir. Biz əmlakın sahibi, satıcısı, vasitəçisi və ya qiymətləndiricisi deyilik, alqı-satqı və kirayə müqaviləsinin tərəfi olmuruq və istifadəçilər arasında pul köçürməsi aparmırıq.', 'Ünvanim.az — доска объявлений. Мы не собственник, не продавец, не посредник и не оценщик, не являемся стороной договора купли-продажи или аренды и не проводим платежи между пользователями.')],
+        T('Unvanim.az elan lövhəsidir. Biz əmlakın sahibi, satıcısı, vasitəçisi və ya qiymətləndiricisi deyilik, alqı-satqı və kirayə müqaviləsinin tərəfi olmuruq və istifadəçilər arasında pul köçürməsi aparmırıq.', 'Unvanim.az — доска объявлений. Мы не собственник, не продавец, не посредник и не оценщик, не являемся стороной договора купли-продажи или аренды и не проводим платежи между пользователями.')],
       [T('Hesab', 'Аккаунт'), [
         T('Elan vermək üçün hesab lazımdır. Elanlara hesabsız baxmaq olar.', 'Для подачи объявления нужен аккаунт. Смотреть объявления можно без него.'),
         T('Öz adınızı, işlək e-poçtunuzu və özünüzə aid nömrəni yazın.', 'Указывайте своё имя, рабочую почту и свой номер.'),
@@ -110,7 +110,7 @@ const PAGES = {
         T('Əmlakı təklif etməyə və şəkilləri istifadə etməyə hüququnuz olmalıdır.', 'У вас должно быть право предлагать объект и использовать фотографии.'),
         T(`Elan ${a('qaydalar', 'yerləşdirmə qaydalarına')} uyğun olmalıdır.`, `Объявление должно соответствовать ${a('qaydalar', 'правилам размещения')}.`)]],
       [T('Alıcı və kirayəçi', 'Покупатель и арендатор'),
-        T(`Qərar verməzdən əvvəl əmlaka özünüz baxın və sənədləri yoxlayın. «Yoxlanıb» nişanı, xəritədəki məsafələr və ipoteka hesablayıcısının nəticəsi yalnız məlumat üçündür. Tövsiyələr: ${a('tehlukesiz-alis', 'təhlükəsiz alış və kirayə')}.`, `Прежде чем решать, осмотрите объект и проверьте документы. Значок «Проверено», расстояния на карте и расчёт ипотеки носят справочный характер. Советы: ${a('tehlukesiz-alis', 'безопасная покупка и аренда')}.`)],
+        T(`Qərar verməzdən əvvəl əmlaka özünüz baxın və sənədləri yoxlayın. «Avtomatik yoxlamadan keçib» nişanı, xəritədəki məsafələr və ipoteka hesablayıcısının nəticəsi yalnız məlumat üçündür. Tövsiyələr: ${a('tehlukesiz-alis', 'təhlükəsiz alış və kirayə')}.`, `Прежде чем решать, осмотрите объект и проверьте документы. Значок «Прошло автоматическую проверку», расстояния на карте и расчёт ипотеки носят справочный характер. Советы: ${a('tehlukesiz-alis', 'безопасная покупка и аренда')}.`)],
       [T('Məzmun', 'Содержание'),
         T('Yüklədiyiniz mətn və şəkillər sizə məxsusdur. Elanı yerləşdirməklə onları saytda göstərməyə bizə icazə verirsiniz. «Həftənin elanı» seçiminə və sosial şəbəkə paylaşımına yalnız ayrıca razılıq versəniz daxil edirik.', 'Загруженные тексты и фото принадлежат вам. Размещая объявление, вы разрешаете показывать их на сайте. В «Объявление недели» и публикации в соцсетях мы включаем его только с вашего отдельного согласия.')],
       [T('Silinmə və bloklama', 'Удаление и блокировка'),
@@ -123,7 +123,7 @@ const PAGES = {
   }),
   mexfilik: (T, a, cfg, ctx) => ({
     lead: T('Hansı məlumatı saxlayırıq, niyə və kim görür.', 'Какие данные мы храним, зачем и кто их видит.'),
-    desc: T('Ünvanim.az-ın məxfilik siyasəti: hesab, elan, şəkil, statistika və bildirişlər üçün hansı məlumat saxlanılır.', 'Политика конфиденциальности Ünvanim.az: какие данные хранятся для аккаунта, объявлений, фото, статистики и уведомлений.'),
+    desc: T('Unvanim.az-ın məxfilik siyasəti: hesab, elan, şəkil, statistika və bildirişlər üçün hansı məlumat saxlanılır.', 'Политика конфиденциальности Unvanim.az: какие данные хранятся для аккаунта, объявлений, фото, статистики и уведомлений.'),
     note: ctx.api ? '' : T('Bu, sınaq linkidir: burada heç nə serverə göndərilmir, yazdığınız elan yalnız öz cihazınızda qalır. Aşağıdakı mətn saytın tam versiyasına aiddir.', 'Это тестовая ссылка: на сервер ничего не отправляется, ваше объявление остаётся на устройстве. Текст ниже относится к полной версии сайта.'),
     parts: [
       [T('Nəyi saxlayırıq', 'Что мы храним'), [
@@ -171,11 +171,11 @@ const PAGES = {
         T('Verdiyiniz hər məbləğ üçün yazılı təsdiq alın.', 'На каждую переданную сумму берите письменное подтверждение.')]],
       [T('Şübhəli elan gördünüz?', 'Объявление кажется подозрительным?'), T(`Elan səhifəsində «Şikayət et» düyməsini basın və ya ${a('elaqe', 'bizə yazın')}. Pul itirmisinizsə, dərhal bankınıza və polisə (102) müraciət edin.`, `Нажмите «Пожаловаться» на странице объявления или ${a('elaqe', 'напишите нам')}. Если вы потеряли деньги, сразу обратитесь в банк и полицию (102).`)],
     ],
-    after: T('Bu səhifə ümumi tövsiyədir və hüquqi məsləhəti əvəz etmir. «Yoxlanıb» nişanı sənədlərin yoxlanması demək deyil.', 'Это общие советы, они не заменяют консультацию юриста. Значок «Проверено» не означает проверку документов.'),
+    after: T('Bu səhifə ümumi tövsiyədir və hüquqi məsləhəti əvəz etmir. «Avtomatik yoxlamadan keçib» nişanı sənədlərin yoxlanması demək deyil.', 'Это общие советы, они не заменяют консультацию юриста. Значок «Прошло автоматическую проверку» не означает проверку документов.'),
   }),
   'agentlikler-ucun': (T, a) => ({
     lead: T('Elanlarınız öz səhifənizdə, müştəri birbaşa sizə zəng edir. Pulsuzdur.', 'Ваши объявления на своей странице, клиент звонит прямо вам. Бесплатно.'),
-    desc: T('Ünvanim.az-da əmlak agentlikləri və tikinti şirkətləri üçün pulsuz səhifə, Excel ilə toplu yükləmə və statistika.', 'Бесплатная страница для агентств недвижимости и застройщиков на Ünvanim.az, загрузка из Excel и статистика.'),
+    desc: T('Unvanim.az-da əmlak agentlikləri və tikinti şirkətləri üçün pulsuz səhifə, Excel ilə toplu yükləmə və statistika.', 'Бесплатная страница для агентств недвижимости и застройщиков на Unvanim.az, загрузка из Excel и статистика.'),
     parts: [
       [T('Əmlak agentlikləri', 'Агентства недвижимости'), [
         T('Agentliyin adı, telefonu, rayonları və bütün elanları olan ayrıca səhifə.', 'Отдельная страница с названием, телефоном, районами и всеми объявлениями.'),
@@ -205,7 +205,7 @@ export function infoPage(ctx, key, { crumbs, head, icon }) {
   const a = (path, text, q) => `<a href="${ctx.href(ctx.lang, path, q)}">${text}</a>`;
   let p, main;
   if (key === 'elaqe') {
-    p = { lead: T('Sual, təklif və ya şikayət üçün yazın. WhatsApp ən rahat yoldur.', 'Пишите с вопросами, предложениями и жалобами. Удобнее всего WhatsApp.'), desc: T('Ünvanim.az ilə əlaqə: telefon, WhatsApp, Instagram, TikTok və YouTube.', 'Контакты Ünvanim.az: телефон, WhatsApp, Instagram, TikTok и YouTube.') };
+    p = { lead: T('Sual, təklif və ya şikayət üçün yazın. WhatsApp ən rahat yoldur.', 'Пишите с вопросами, предложениями и жалобами. Удобнее всего WhatsApp.'), desc: T('Unvanim.az ilə əlaqə: telefon, WhatsApp, Instagram, TikTok və YouTube.', 'Контакты Unvanim.az: телефон, WhatsApp, Instagram, TikTok и YouTube.') };
     main = `<div class="reach"><a href="${WA}" rel="noopener">${icon.wa}<span>WhatsApp<b>${PHONE}</b></span></a><a href="tel:${OWN_PHONE}">${icon.phone}<span>${T('Zəng', 'Звонок')}<b>${PHONE}</b></span></a>${SOCIAL.map(([n, u, h]) => `<a href="${u}" rel="noopener me">${n === 'Instagram' ? CAMERA : icon.play}<span>${n}<b>${h}</b></span></a>`).join('')}</div>
 <section><h2>${T('Kimə yazmalı', 'Кому писать')}</h2><ul><li>${T('Konkret ev haqqında sualınız varsa, elandakı nömrəyə yazın: o, elan sahibinin nömrəsidir.', 'Если вопрос о конкретном объекте, пишите на номер в объявлении: это номер автора.')}</li><li>${T('Saytın işi, hesab, silinmə, əməkdaşlıq və şikayət üçün bizə yazın. Elana aiddirsə, onun nömrəsini (№) də göndərin.', 'По работе сайта, аккаунту, удалению, сотрудничеству и жалобам пишите нам. Если речь об объявлении, пришлите его номер (№).')}</li></ul></section>`;
   } else {
@@ -214,5 +214,5 @@ export function infoPage(ctx, key, { crumbs, head, icon }) {
   }
   const cta = p.cta ? `<p class="info-cta">${p.cta.map(([path, az, ru, q], i) => `<a class="btn${i ? '' : ' primary'}" href="${ctx.href(ctx.lang, path, q)}">${T(az, ru)}</a>`).join('')}</p>` : '';
   const nav = Object.keys(INFO).map((k) => `<a href="${ctx.href(ctx.lang, k)}"${k === key ? ' aria-current="page"' : ''}>${T(...INFO[k])}</a>`).join('');
-  return { title: `${title} — Ünvanim.az`, desc: p.desc, trail: [[title, key]], html: `${crumbs(ctx, [title])}<div class="info"><div class="prose">${head(title, esc(p.lead))}${p.note ? `<p class="note">${p.note}</p>` : ''}${main}${p.after ? `<p>${p.after}</p>` : ''}${cta}</div><nav class="info-nav" aria-label="${T('Məlumat', 'Информация')}">${nav}</nav></div>` };
+  return { title: `${title} — Unvanim.az`, desc: p.desc, trail: [[title, key]], html: `${crumbs(ctx, [title])}<div class="info"><div class="prose">${head(title, esc(p.lead))}${p.note ? `<p class="note">${p.note}</p>` : ''}${main}${p.after ? `<p>${p.after}</p>` : ''}${cta}</div><nav class="info-nav" aria-label="${T('Məlumat', 'Информация')}">${nav}</nav></div>` };
 }

@@ -12,6 +12,7 @@ export function typicalUnit(l) {
   return base * ({ ofis: 1.1, obyekt: 1.4, qaraj: 0.35, bag: 0.8 }[l.type] ?? 1);
 }
 
+export const PHONE_EXAMPLE = '+994 50 234 56 78';
 export const normalisePhone = (s) => {
   let d = String(s ?? '').replace(/[^\d]/g, '');
   if (d.startsWith('994')) d = d.slice(3);
@@ -43,9 +44,15 @@ export const MESSAGES = {
   price: ['Qiyməti yazın.', 'Укажите цену.'],
   area: ['Sahəni yazın.', 'Укажите площадь.'],
   rooms: ['Otaq sayını yazın.', 'Укажите число комнат.'],
+  floorHigh: ['Mərtəbə binanın mərtəbə sayından çox ola bilməz.', 'Этаж не может быть больше числа этажей в доме.'],
+  floorWrong: ['Mərtəbə düzgün deyil. 1 ilə 100 arasında tam rəqəm yazın.', 'Неверный этаж. Укажите целое число от 1 до 100.'],
+  floorsWrong: ['Binanın mərtəbə sayı düzgün deyil. 1 ilə 100 arasında tam rəqəm yazın.', 'Неверное число этажей. Укажите целое число от 1 до 100.'],
+  roomsWrong: ['Otaq sayı düzgün deyil. 1 ilə 50 arasında tam rəqəm yazın.', 'Неверное число комнат. Укажите целое число от 1 до 50.'],
+  areaWrong: ['Sahə düzgün deyil. Rəqəmi yoxlayın.', 'Неверная площадь. Проверьте число.'],
+  sotWrong: ['Torpağın sahəsi düzgün deyil. Rəqəmi yoxlayın.', 'Неверная площадь участка. Проверьте число.'],
   photos: ['Ən azı 1 şəkil əlavə edin.', 'Добавьте хотя бы 1 фото.'],
   name: ['Adınızı yazın.', 'Укажите имя.'],
-  phone: ['Telefon düzgün deyil. Nümunə: +994 50 123 45 67.', 'Неверный номер. Пример: +994 50 123 45 67.'],
+  phone: ['Telefon düzgün deyil. Nümunə: ' + PHONE_EXAMPLE + '.', 'Неверный номер. Пример: ' + PHONE_EXAMPLE + '.'],
   agree: ['Qaydalarla razılığı işarələyin.', 'Отметьте согласие с правилами.'],
   words: ['Mətndə qadağan olunmuş söz var.', 'В тексте есть запрещённое слово.'],
   priceWrong: ['Qiymət bu rayon üçün mümkün deyil. Rəqəmi yoxlayın.', 'Такая цена в этом районе невозможна. Проверьте число.'],
@@ -73,9 +80,40 @@ export function missingFields(l) {
   return out;
 }
 
+// Numbers that cannot be true. Empty or 0 means "not answered" and is judged by missingFields.
+export function wrongFields(l) {
+  const out = [], v = (k) => +(l[k] || 0);
+  const whole = (n, max) => n === 0 || (Number.isInteger(n) && n > 0 && n <= max);
+  const size = (n, max) => n === 0 || (n > 0 && n <= max);
+  if (!whole(v('rooms'), 50)) out.push('roomsWrong');
+  if (!size(v('area'), 1e5)) out.push('areaWrong');
+  if (!size(v('sot'), 1e5)) out.push('sotWrong');
+  const floor = whole(v('floor'), 100), floors = whole(v('floors'), 100);
+  if (!floor) out.push('floorWrong');
+  if (!floors) out.push('floorsWrong');
+  if (floor && floors && v('floors') && v('floor') > v('floors')) out.push('floorHigh');
+  if (v('price') < 0 || v('price') > (l.deal === 'rent' || l.deal === 'daily' ? 1e6 : 1e9)) out.push('priceWrong');
+  return out;
+}
+// Everything wrong with the form itself; an impossible number is named once, not also as missing.
+export function formErrors(l) {
+  const wrong = wrongFields(l), named = { price: 'priceWrong', area: l.type === 'torpaq' ? 'sotWrong' : 'areaWrong', rooms: 'roomsWrong' };
+  return [...missingFields(l).filter((c) => !wrong.includes(named[c])), ...wrong];
+}
+// Which questions belong to which property type; answers left over from another type are dropped.
+export const HAS_FLOOR = ['menzil', 'ofis', 'obyekt'], HAS_ROOMS = ['menzil', 'ev', 'bag', 'ofis'], HAS_SOT = ['torpaq', 'ev', 'bag'], HAS_BUILD = ['menzil', 'ofis', 'obyekt', 'ev', 'bag'];
+export function ownFields(l) {
+  const has = (list) => list.includes(l.type);
+  return { ...l, area: l.type === 'torpaq' ? 0 : l.area, sot: has(HAS_SOT) ? l.sot : 0, rooms: has(HAS_ROOMS) ? l.rooms : 0, floor: has(HAS_FLOOR) ? l.floor : 0, floors: has(HAS_FLOOR) ? l.floors : 0,
+    newBuild: has(HAS_BUILD) ? l.newBuild : null, mortgage: l.deal === 'sale' ? l.mortgage : null };
+}
+// yes / no / not answered. Only a real answer becomes true or false.
+export const answer = (v) => (v === true || v === 'yes' ? true : v === false || v === 'no' ? false : null);
+export const answerText = (v) => ({ true: 'yes', false: 'no' }[v] ?? '');
+
 // Returns { outcome: 'publish' | 'return' | 'queue', reasons: [code] }.
 export function check(l, { existing = [], blocked = [], cfg = DEFAULTS, now = new Date() } = {}) {
-  const reject = missingFields(l), review = [];
+  const reject = formErrors(l), review = [];
   const phone = normalisePhone(l.poster?.phone);
   if (phone && blocked.includes(phone)) return { outcome: 'return', reasons: ['blocked'] };
   const text = `${l.address ?? ''} ${l.text ?? ''} ${l.poster?.name ?? ''}`.toLowerCase();
@@ -83,7 +121,7 @@ export function check(l, { existing = [], blocked = [], cfg = DEFAULTS, now = ne
   if (BANNED.some((w) => new RegExp(`(^|[^\\p{L}])${w}`, 'u').test(text))) reject.push('words');
 
   const size = +(l.type === 'torpaq' ? l.sot : l.area);
-  if (l.deal === 'sale' && +l.price > 0 && size > 0 && l.district) {
+  if (!reject.includes('priceWrong') && l.deal === 'sale' && +l.price > 0 && size > 0 && l.district) {
     const ratio = l.price / size / typicalUnit(l);
     if (ratio < cfg.rejectLow || ratio > cfg.rejectHigh) reject.push('priceWrong');
     else if (ratio < cfg.queueLow || ratio > cfg.queueHigh) review.push('priceOdd');

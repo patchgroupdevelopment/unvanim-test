@@ -35,6 +35,8 @@ export const COMPLEX_STATUS = { plan: ['Layihə mərhələsi', 'Проект'], 
 export const label = (lang, map, k) => map[k]?.[lang === 'ru' ? 1 : 0] ?? '';
 
 export const num = (n) => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+// Decimal numbers in text are written with a comma; data and structured data keep the dot.
+export const dec = (n) => String(n).replace('.', ',');
 export const money = (lang, n, deal) => `${num(n)} ₼${deal === 'rent' ? (lang === 'ru' ? '/мес' : '/ay') : deal === 'daily' ? (lang === 'ru' ? '/сутки' : '/gün') : ''}`;
 export const date = (iso) => { const [y, m, d] = iso.slice(0, 10).split('-'); return `${d}.${m}.${y}`; };
 export const slugify = (s) => String(s).replace(/İ/g, 'i').toLowerCase()
@@ -47,12 +49,27 @@ export const unitPrice = (l) => {
   const size = isLand(l) ? l.sot : l.area;
   return size > 0 ? l.price / size : null;
 };
-export const sizeText = (lang, l) => (isLand(l) ? `${l.sot} ${lang === 'ru' ? 'сот.' : 'sot'}` : `${l.area} m²`);
+export const sizeText = (lang, l) => (isLand(l) ? `${dec(l.sot)} ${lang === 'ru' ? 'сот.' : 'sot'}` : `${dec(l.area)} m²`);
+// The settlements the listing's own address names, inside its own district.
+export const townsOf = (l) => {
+  const text = `-${slugify(`${l.place?.az ?? ''} ${l.address ?? ''}`)}-`;
+  return (SETTLEMENTS[l.district] ?? []).filter(([az]) => text.includes(`-${slugify(az)}-`));
+};
+// The most exact place we know: settlement, else metro with its district, else the district.
+export const placeName = (lang, l) => {
+  const town = townsOf(l).at(-1), area = district(l.district)?.[lang] ?? '';
+  if (town) return town[lang === 'ru' ? 1 : 0];
+  if (!l.metro) return area;
+  const metro = metroName(lang, l.metro);
+  return `${lang === 'ru' ? 'м.' : 'm.'} ${metro}${area && !metro.includes(area) ? `, ${area}` : ''}`;
+};
+// "Bilgəh q." and "пос. Бильгя" are shown as the plain name everywhere.
+export const plainPlace = (s) => String(s ?? '').replace(/\s+q(əs)?\.(?=\s*(,|$))/g, '').replace(/(^|,\s*)пос\.\s*/g, '$1').replace(/\.$/, '');
 export const listingTitle = (lang, l) => {
   const T = tr(lang);
   const rooms = l.rooms && ['menzil', 'ev', 'bag', 'ofis'].includes(l.type) ? T(`${l.rooms} otaqlı `, `${l.rooms}-комн. `) : '';
   const kind = typeName(lang, l.type).toLowerCase();
-  const name = `${rooms}${kind}, ${sizeText(lang, l)}, ${district(l.district)?.[lang] ?? ''}`;
+  const name = [`${rooms}${kind}`, sizeText(lang, l), placeName(lang, l)].filter(Boolean).join(', ');
   return name.charAt(0).toUpperCase() + name.slice(1);
 };
 export const listingPath = (l) => `elan/${l.id}-${slugify(listingTitle('az', l))}`;
@@ -73,3 +90,15 @@ export const METRO_RU = {
   'Nəsimi': 'Насими', 'Nizami': 'Низами', 'Sahil': 'Сахил', 'Şah İsmayıl Xətai': 'Шах Исмаил Хатаи', 'Ulduz': 'Улдуз',
 };
 export const metroName = (lang, m) => (lang === 'ru' && METRO_RU[m]) || m;
+
+// Settlements by district. A listing belongs to one only when its own address names it and the district agrees.
+export const SETTLEMENTS = {
+  abseron: [['Xırdalan', 'Хырдалан', 'в Хырдалане'], ['Masazır', 'Масазыр'], ['Saray', 'Сарай'], ['Novxanı', 'Новханы'], ['Mehdiabad', 'Мехтиабад'], ['Digah', 'Дигях'], ['Məmmədli', 'Мамедли'], ['Fatmayı', 'Фатмаи'], ['Görədil', 'Горадиль'], ['Hökməli', 'Хокмели'], ['Ceyranbatan', 'Джейранбатан'], ['Qobu', 'Гобу'], ['Güzdək', 'Гюздек']],
+  bineqedi: [['Biləcəri', 'Биладжары'], ['Rəsulzadə', 'Расулзаде'], ['Xocəsən', 'Ходжасан'], ['Sulutəpə', 'Сулутепе']],
+  qaradag: [['Lökbatan', 'Локбатан'], ['Səngəçal', 'Сангачал'], ['Ələt', 'Алят'], ['Müşfiqabad', 'Мушфигабад'], ['Qızıldaş', 'Гызылдаш'], ['Puta', 'Пута']],
+  xezer: [['Mərdəkan', 'Мардакян'], ['Buzovna', 'Бузовна'], ['Binə', 'Бина'], ['Şüvəlan', 'Шувелан'], ['Qala', 'Гала'], ['Zirə', 'Зиря'], ['Türkan', 'Тюркян'], ['Şağan', 'Шаган']],
+  sabuncu: [['Bilgəh', 'Бильгя'], ['Pirşağı', 'Пиршаги'], ['Nardaran', 'Нардаран'], ['Maştağa', 'Маштага'], ['Kürdəxanı', 'Кюрдаханы'], ['Zabrat', 'Забрат'], ['Bakıxanov', 'Бакиханов'], ['Ramana', 'Рамана'], ['Balaxanı', 'Балаханы']],
+  suraxani: [['Hövsan', 'Говсан'], ['Qaraçuxur', 'Гарачухур'], ['Əmircan', 'Амираджан'], ['Bülbülə', 'Бюльбюля'], ['Yeni Günəşli', 'Ени Гюнешли'], ['Zığ', 'Зых']],
+  sebail: [['Badamdar', 'Бадамдар'], ['Bibiheybət', 'Биби-Эйбат']],
+  nizami: [['Keşlə', 'Кешля']],
+};

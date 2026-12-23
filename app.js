@@ -25,7 +25,9 @@ async function refresh() {
   server = data; me = user;
   if (boot) await account.load(route().path, me);
 }
-const state = { draft: { ...blank(), ...store.get('draft', {}) }, result: null, formError: '', errors: [], filtersOpen: false };
+// Older drafts kept an untouched box as "no"; that was never an answer.
+const oldDraft = (d) => ({ ...d, ...(d.newBuild === false ? { newBuild: '' } : {}), ...(d.mortgage === false ? { mortgage: '' } : {}) });
+const state = { draft: { ...blank(), ...oldDraft(store.get('draft', {})) }, result: null, formError: '', errors: [], filtersOpen: false };
 const user = () => ({ fav: store.get('fav', []), cmp: store.get('cmp', []), searches: store.get('searches', []) });
 
 function route() {
@@ -170,7 +172,7 @@ async function drawMap(el) {
         if (list.length === 1) marker = single(list[0]);
         else {
           const bounds = Lf.latLngBounds(list.map((p) => [p.lat, p.lon]));
-          marker = Lf.marker(bounds.getCenter(), { icon: Lf.divIcon({ className: 'price-pin many', iconSize: [0, 0], popupAnchor: [0, -30], html: `<span>${list.length} ${T('elan', 'объявл.')}</span>` }) });
+          marker = Lf.marker(bounds.getCenter(), { icon: Lf.divIcon({ className: 'price-pin many', iconSize: [0, 0], popupAnchor: [0, -30], html: `<span>${list.length} ${list[0].id == null ? T('kompleks', 'ЖК') : T('elan', 'объявл.')}</span>` }) });
           if (map.getZoom() >= 16 || bounds.getNorthEast().equals(bounds.getSouthWest())) marker.bindPopup(list.map(link).join(list[0].id == null ? '<br>' : ''), list[0].id == null ? {} : pop);
           else marker.on('click', () => map.fitBounds(bounds, { padding: [70, 70], maxZoom: 16, animate: moving() }));
         }
@@ -567,7 +569,7 @@ function postAction(action, { i, id }) {
   const mine = store.get('mine', []);
   const item = mine.find((m) => m.id === +id);
   if (item && action === 'edit') {
-    state.draft = { ...blank(), ...item.draft, id: item.id, step: 0, photos: item.photos, hashes: item.hashes };
+    state.draft = { ...blank(), ...oldDraft(item.draft), id: item.id, step: 0, photos: item.photos, hashes: item.hashes };
     state.result = null; saveDraft(); go(href(ctx.lang, 'elan-ver')); return;
   }
   if (item && (action === 'done' || action === 'close')) {

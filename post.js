@@ -1,22 +1,22 @@
 // Four-step posting flow and the device-local "my listings" page.
 import { esc, tr, num, label, money, typeName, district, DISTRICTS, TYPES, DOCS, REPAIRS, PURPOSES, UTIL, listingTitle, listingPath, slugify } from './core.js';
-import { check, message, missingFields, normalisePhone, isExpired } from './rules.js';
+import { check, message, formErrors, normalisePhone, isExpired, ownFields, answer, answerText, PHONE_EXAMPLE, HAS_FLOOR, HAS_ROOMS, HAS_BUILD } from './rules.js';
 import { photo, icon, TYPE_ICON, emptyBox, head } from './views.js';
 
-const STEP_FIELDS = [['deal', 'type', 'district', 'address'], ['price', 'area', 'rooms', 'priceWrong'], ['photos', 'duplicatePhoto', 'words'], ['name', 'phone', 'limit', 'blocked']];
+const STEP_FIELDS = [['deal', 'type', 'district', 'address'], ['price', 'area', 'rooms', 'priceWrong', 'areaWrong', 'sotWrong', 'roomsWrong', 'floorWrong', 'floorsWrong', 'floorHigh'], ['photos', 'duplicatePhoto', 'words'], ['name', 'phone', 'limit', 'blocked']];
 // What still has to be fixed on one step. Name and phone are judged by the bot after sending.
-export const stepErrors = (f, ctx, step) => (step === 3 ? (f.agree ? [] : ['agree']) : missingFields(toListing(f, ctx)).filter((c) => STEP_FIELDS[step].includes(c)));
+export const stepErrors = (f, ctx, step) => (step === 3 ? (f.agree ? [] : ['agree']) : formErrors(toListing(f, ctx)).filter((c) => STEP_FIELDS[step].includes(c)));
 export const stepOf = (code) => Math.max(0, STEP_FIELDS.findIndex((s) => s.includes(code)));
-export const blank = () => ({ step: 0, deal: 'sale', type: '', district: '', address: '', lat: null, lon: null, land: { boundary: [] }, doc: '', price: '', area: '', sot: '', rooms: '', floor: '', floors: '', newBuild: false, repair: '', mortgage: false, complex: '', photos: [], hashes: [], text: '', kind: 'owner', agency: '', name: '', phone: '', agree: false, weekly: false });
+export const blank = () => ({ step: 0, deal: 'sale', type: '', district: '', address: '', lat: null, lon: null, land: { boundary: [] }, doc: '', price: '', area: '', sot: '', rooms: '', floor: '', floors: '', newBuild: '', repair: '', mortgage: '', complex: '', photos: [], hashes: [], text: '', kind: 'owner', agency: '', name: '', phone: '', agree: false, weekly: false });
 
 export function toListing(f, ctx) {
   const agency = f.kind === 'agency' ? ctx.data.agencies.find((a) => a.id === f.agency) : null;
-  return {
+  return ownFields({
     id: f.id ?? null, deal: f.deal, type: f.type, district: f.district, address: f.address.trim(), lat: f.lat, lon: f.lon, price: +f.price || 0, area: +f.area || 0, sot: +f.sot || 0,
-    rooms: +f.rooms || 0, floor: +f.floor || 0, floors: +f.floors || 0, newBuild: !!f.newBuild, doc: f.doc, mortgage: !!f.mortgage, repair: f.repair, complex: f.complex || null,
-    land: f.type === 'torpaq' ? f.land : null, photos: f.photos, hashes: f.hashes, text: f.text.trim(), desc: f.text.trim(), agency: agency?.id ?? null,
+    rooms: +f.rooms || 0, floor: +f.floor || 0, floors: +f.floors || 0, newBuild: answer(f.newBuild), doc: f.doc, mortgage: answer(f.mortgage), repair: f.repair, complex: f.complex || null,
+    land: f.type === 'torpaq' ? { ...f.land, ...Object.fromEntries(Object.keys(UTIL).map((k) => [k, f.land[k] === true ? true : null])) } : null, photos: f.photos, hashes: f.hashes, text: f.text.trim(), desc: f.text.trim(), agency: agency?.id ?? null,
     poster: { kind: f.kind, name: f.name.trim(), phone: normalisePhone(f.phone) ?? f.phone }, weekly: !!f.weekly,
-  };
+  });
 }
 
 const opt = (v, t, cur) => `<option value="${esc(v)}"${String(cur) === String(v) ? ' selected' : ''}>${esc(t)}</option>`;
@@ -28,11 +28,12 @@ export function postPage(ctx) {
   const wrong = (...codes) => (ctx.errors ?? []).find((c) => codes.includes(c));
   const hint = (name, code) => (code ? `<small class="err" id="e-${name}">${icon.alert}${esc(message(ctx.lang, code))}</small>` : '');
   const bad = (name, code) => (code ? ` aria-invalid="true" aria-describedby="e-${name}"` : '');
-  const CODES = { price: ['price', 'priceWrong'], area: ['area'], sot: land ? ['area'] : [], rooms: ['rooms'], address: ['address'], district: ['district'], name: ['name'], phone: ['phone', 'limit', 'blocked'], text: ['words'] };
+  const CODES = { price: ['price', 'priceWrong'], area: ['area', 'areaWrong'], sot: land ? ['area', 'sotWrong'] : ['sotWrong'], rooms: ['rooms', 'roomsWrong'], floor: ['floorWrong', 'floorHigh'], floors: ['floorsWrong'], address: ['address'], district: ['district'], name: ['name'], phone: ['phone', 'limit', 'blocked'], text: ['words'] };
   const field = (name, text, attrs = '') => { const w = wrong(...(CODES[name] ?? [])); return `<label><span>${text}</span><input name="${name}" value="${esc(f[name])}" ${attrs}${bad(name, w)}>${hint(name, w)}</label>`; };
   const sel = (name, text, inner) => { const w = wrong(...(CODES[name] ?? [])); return `<label><span>${text}</span><select name="${name}"${bad(name, w)}>${inner}</select>${hint(name, w)}</label>`; };
   const radios = (name, text, cls, items) => { const w = wrong(name); return `<fieldset class="wide pick${w ? ' bad' : ''}"${w ? ` aria-describedby="e-${name}"` : ''}><legend>${text}</legend><div class="${cls}">${items.map(([k, t, ico = '']) => `<label><input type="radio" name="${name}" value="${k}"${f[name] === k ? ' checked' : ''}><span>${ico}${t}</span></label>`).join('')}</div>${hint(name, w)}</fieldset>`; };
   const check_ = (name, text, on) => `<label class="check"><input type="checkbox" name="${name}"${on ? ' checked' : ''}${bad(name, wrong(name))}><span>${text}</span></label>`;
+  const yesNo = (name, text, yes, no) => { const cur = answerText(answer(f[name])); return sel(name, text, opt('', T('Seçin', 'Выберите'), cur) + opt('yes', yes, cur) + opt('no', no, cur)); };
   const numeric = 'type="number" min="0" inputmode="decimal"';
   // The last step shows what is about to be sent.
   const summary = () => {
@@ -50,12 +51,13 @@ ${f.lat || f.land.boundary.length ? `<button type="button" class="link" data-pos
     () => `${field('price', f.deal === 'sale' ? T('Qiymət, ₼', 'Цена, ₼') : f.deal === 'rent' ? T('Aylıq qiymət, ₼', 'Цена за месяц, ₼') : T('Günlük qiymət, ₼', 'Цена за сутки, ₼'), numeric)}
 ${land ? field('sot', T('Sahə, sot', 'Площадь, сот.'), numeric) : field('area', T('Sahə, m²', 'Площадь, м²'), numeric)}
 ${['ev', 'bag'].includes(f.type) ? field('sot', T('Torpaq, sot', 'Участок, сот.'), numeric) : ''}
-${['menzil', 'ev', 'bag', 'ofis'].includes(f.type) ? field('rooms', T('Otaq sayı', 'Комнат'), numeric) : ''}
-${['menzil', 'ofis', 'obyekt'].includes(f.type) ? field('floor', T('Mərtəbə', 'Этаж'), numeric) + field('floors', T('Binanın mərtəbəsi', 'Этажей в доме'), numeric) : ''}
+${HAS_ROOMS.includes(f.type) ? field('rooms', T('Otaq sayı', 'Комнат'), numeric) : ''}
+${HAS_FLOOR.includes(f.type) ? field('floor', T('Mərtəbə', 'Этаж'), numeric) + field('floors', T('Binanın mərtəbəsi', 'Этажей в доме'), numeric) : ''}
 ${sel('doc', T('Sənəd', 'Документ'), opt('', T('Seçin', 'Выберите'), f.doc) + Object.keys(DOCS).map((k) => opt(k, label(ctx.lang, DOCS, k), f.doc)).join(''))}
 ${land ? sel('purpose', T('Təyinat', 'Назначение'), opt('', T('Seçin', 'Выберите'), f.land.purpose ?? '') + Object.keys(PURPOSES).map((k) => opt(k, label(ctx.lang, PURPOSES, k), f.land.purpose)).join(''))
     : sel('repair', T('Təmir', 'Ремонт'), opt('', T('Seçin', 'Выберите'), f.repair) + Object.keys(REPAIRS).map((k) => opt(k, label(ctx.lang, REPAIRS, k), f.repair)).join(''))}
-<div class="wide checks">${land ? Object.keys(UTIL).map((k) => check_('util_' + k, label(ctx.lang, UTIL, k), f.land[k])).join('') : check_('newBuild', T('Yeni tikili', 'Новостройка'), f.newBuild)}${f.deal === 'sale' ? check_('mortgage', T('İpoteka mümkündür', 'Возможна ипотека'), f.mortgage) : ''}</div>
+${HAS_BUILD.includes(f.type) ? yesNo('newBuild', T('Tikili', 'Дом'), T('Yeni tikili', 'Новостройка'), T('Köhnə tikili', 'Вторичный')) : ''}${f.deal === 'sale' ? yesNo('mortgage', T('İpoteka', 'Ипотека'), T('Mümkündür', 'Возможна'), T('Yoxdur', 'Нет')) : ''}
+${land ? `<div class="wide checks">${Object.keys(UTIL).map((k) => check_('util_' + k, label(ctx.lang, UTIL, k), f.land[k])).join('')}</div>` : ''}
 ${f.type === 'menzil' ? sel('complex', T('Yaşayış kompleksi (istəyə görə)', 'Жилой комплекс (необязательно)'), opt('', '—', f.complex) + ctx.data.complexes.map((c) => opt(c.id, c.name, f.complex)).join('')) : ''}`,
     () => `<div class="wide${wrong('photos', 'duplicatePhoto') ? ' bad' : ''}"><label class="upload drop"><input type="file" name="files" accept="image/*" multiple>${icon.camera}<b>${T('Şəkil əlavə edin', 'Добавьте фото')}</b><small>${T(`Ən çoxu 10 şəkil. Seçilib: ${f.photos.length}`, `До 10 фото. Выбрано: ${f.photos.length}`)}</small></label>${hint('photos', wrong('photos', 'duplicatePhoto'))}
 ${f.photos.length ? `<ul class="uploads">${f.photos.map((p, i) => `<li>${typeof p === 'number' ? photo(ctx, p, `${T('Şəkil', 'Фото')} ${i + 1}`) : `<img src="${esc(p)}" alt="${T('Şəkil', 'Фото')} ${i + 1}">`}${i === 0 ? `<b class="cover">${T('Üz şəkli', 'Обложка')}</b>` : ''}<span class="up-btns"><button type="button" data-post="left" data-i="${i}" aria-label="${T('Əvvələ', 'Левее')}"${i ? '' : ' disabled'}>${icon.left}</button><button type="button" data-post="right" data-i="${i}" aria-label="${T('Sona', 'Правее')}"${i < f.photos.length - 1 ? '' : ' disabled'}>${icon.right}</button><button type="button" data-post="remove" data-i="${i}" aria-label="${T('Sil', 'Удалить')}">${icon.x}</button></span>${i ? `<button type="button" class="link" data-post="cover" data-i="${i}">${T('Üz şəkli et', 'Сделать обложкой')}</button>` : ''}</li>`).join('')}</ul>` : ''}
@@ -64,7 +66,7 @@ ${f.photos.length ? `<ul class="uploads">${f.photos.map((p, i) => `<li>${typeof 
     () => `${summary()}${radios('kind', T('Siz kimsiniz', 'Кто вы'), 'opts', [['owner', T('Sahibi', 'Собственник')], ['agency', T('Agentlik', 'Агентство')]])}
 ${f.kind === 'agency' ? sel('agency', T('Agentlik', 'Агентство'), opt('', T('Siyahıda yoxdur', 'Нет в списке'), f.agency) + ctx.data.agencies.map((a) => opt(a.id, a.name, f.agency)).join('')) : ''}
 ${field('name', T('Ad', 'Имя'), 'maxlength="60" autocomplete="name"')}
-${field('phone', T('Telefon (WhatsApp)', 'Телефон (WhatsApp)'), 'type="tel" placeholder="+994 50 123 45 67" autocomplete="tel"')}
+${field('phone', T('Telefon (WhatsApp)', 'Телефон (WhatsApp)'), `type="tel" placeholder="${PHONE_EXAMPLE}" autocomplete="tel"`)}
 <div class="wide checks">${check_('agree', `${T('Qaydalarla razıyam, nömrəm elanda görünsün.', 'Согласен с правилами, номер будет виден в объявлении.')} <a href="${ctx.href(ctx.lang, 'qaydalar')}">${T('Qaydalar', 'Правила')}</a>`, f.agree)}${check_('weekly', T('Elanım @unvanim.az səhifəsində pulsuz paylaşıla bilər (istəyə görə).', 'Моё объявление можно бесплатно опубликовать в @unvanim.az (по желанию).'), f.weekly)}</div>${hint('agree', wrong('agree'))}`,
   ][f.step]();
   const r = ctx.result;
@@ -80,7 +82,7 @@ ${result}
 ${open ? `<form class="post-form" data-form="post" novalidate><h2>${names[f.step]}</h2><div class="post-grid">${body}</div>
 <p class="form-error" role="alert">${esc(ctx.formError ?? '')}</p>
 <div class="post-nav">${f.step ? `<button type="button" class="btn" data-post="back">${icon.left}${T('Geri', 'Назад')}</button>` : '<span></span>'}<button class="btn primary">${f.step === 3 ? T('Göndər', 'Отправить') : T('Davam et', 'Далее')}</button></div></form>` : ''}</div>`;
-  return { title: `${title} — Ünvanim.az`, desc: title, html };
+  return { title: `${title} — Unvanim.az`, desc: title, html };
 }
 
 // Runs the same bot as the server and keeps the result on this device.
@@ -108,7 +110,7 @@ ${ctx.mine.length ? `<p class="actions"><a class="btn primary" href="${ctx.href(
 <div class="mine-actions"><button type="button" class="btn small" data-post="edit" data-id="${m.id}">${T('Redaktə et', 'Изменить')}</button>${m.status === 'active' ? `<button type="button" class="btn small" data-post="done" data-id="${m.id}">${m.deal === 'sale' ? T('Satıldı', 'Продано') : T('Kirayə verildi', 'Сдано')}</button>` : ''}${m.status !== 'closed' ? `<button type="button" class="btn small" data-post="close" data-id="${m.id}">${T('Bağla', 'Закрыть')}</button>` : ''}</div></li>`;
   }).join('')}</ul>`
     : emptyBox(icon.sale, T('Verdiyiniz elanlar, onların vəziyyəti və düzəliş düymələri burada olacaq.', 'Здесь будут ваши объявления, их статус и кнопки для изменений.'), `<a class="btn primary" href="${ctx.href(ctx.lang, 'elan-ver')}">${icon.plus}${T('Pulsuz elan ver', 'Подать бесплатно')}</a><a class="btn" href="${ctx.href(ctx.lang, 'secilmisler')}">${icon.heart}${T('Seçilmişlər', 'Избранное')}</a>`, T('Hələ elanınız yoxdur', 'У вас пока нет объявлений'))}`;
-  return { title: `${title} — Ünvanim.az`, desc: '', html, private: true };
+  return { title: `${title} — Unvanim.az`, desc: '', html, private: true };
 }
 
 // Shrinks a picture and returns it with a difference hash used to find repeats.
