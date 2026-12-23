@@ -1,12 +1,11 @@
 // Browser entry. Static test build: hash routes and device storage. With the server (a #boot tag
 // is present): real addresses, data from the API, accounts from account.js.
 import { esc, tr, makeHref, num, priceRange, listingPath } from './core.js';
+import { api } from './api.js';
 import { render, layout, videoList, videoWindow, failed, foundText } from './views.js';
 import { MEDIA } from './media.js';
-import * as geo from './geo.js';
-import { postPage, cabinetPage, submitLocal, preparePhoto, blank, stepErrors, stepOf } from './post.js';
-import { message } from './rules.js';
-import { mortgage, parsePoly, filterListings } from './logic.js';
+import { message, DEFAULTS } from './rules.js';
+import { blank, mortgage, parsePoly, filterListings } from './logic.js';
 
 const store = {
   get: (k, d) => { try { return JSON.parse(localStorage.getItem('uv.' + k)) ?? d; } catch { return d; } },
@@ -18,12 +17,34 @@ const boot = bootTag ? JSON.parse(bootTag.textContent) : null;
 const href = makeHref(boot ? 'path' : 'hash');
 // The demo data is only downloaded by the static build; account screens only by the server one.
 const demo = boot ? null : (await import('./data.js')).data;
-const account = boot ? await import('./account.js').catch((e) => { window.again?.(); throw e; }) : null;
-let server = null, me = null;
+// The posting form, the account screens and the distance data come only with the pages that use them.
+let post = null, account = null, geo = null, guide = null, server = null, me = null;
+const module = (name) => import(name).catch((e) => { window.again?.(); throw e; });
+const stylesheet = () => document.querySelector('link[href$="account.css"]') || new Promise((ok) => {
+  const link = document.createElement('link');
+  link.rel = 'stylesheet'; link.href = new URL('account.css', import.meta.url); link.onload = link.onerror = ok;
+  document.head.append(link);
+});
+const needPost = async () => (post ??= await module('./post.js'));
+async function needAccount() {
+  if (!account) {
+    const [found] = await Promise.all([module('./account.js'), stylesheet()]);
+    if (!account) { account = found; account.init(hooks); }
+  }
+  return account;
+}
+const hooks = { boot, ctx: () => ctx, show, refresh, toast, saveDraft, go: (path, query) => go(href(ctx.lang, path, query)), edit: (draft) => { state.draft = draft; state.result = null; saveDraft(); go(href(ctx.lang, 'elan-ver')); } };
+const screen = () => route().path.split('/')[0];
+const need = () => Promise.all([
+  screen() === 'elan-ver' || (!boot && screen() === 'kabinet') ? needPost() : null,
+  boot && ['kabinet', 'daxil-ol', 'idxal', 'admin'].includes(screen()) ? needAccount() : null,
+  ['satiliq', 'kiraye'].includes(screen()) ? import('./guide.js').then((m) => { guide = m.guide; }).catch(() => {}) : null,
+  ['elan', 'kompleks'].includes(screen()) ? import('./geo.js').then((m) => { geo = m; }).catch(() => {}) : null,
+]);
 async function refresh() {
-  const { user, ...data } = await account.api('data');
+  const [{ user, ...data }] = await Promise.all([api('data'), need()]);
   server = data; me = user;
-  if (boot) await account.load(route().path, me, route().query);
+  await account?.load(route().path, me, route().query);
 }
 // Older drafts kept an untouched box as "no"; that was never an answer.
 const oldDraft = (d) => ({ ...d, ...(d.newBuild === false ? { newBuild: '' } : {}), ...(d.mortgage === false ? { mortgage: '' } : {}) });
@@ -39,14 +60,14 @@ function route() {
 
 function context() {
   if (boot) {
-    const ctx = { ...route(), href, asset: '/', geo, api: true, user: user(), me, mine: [], data: server, videoMaker: true, ...state };
-    ctx.routes = { 'elan-ver': () => postPage(ctx), kabinet: () => account.cabinet(ctx), 'daxil-ol': () => account.loginPage(ctx), idxal: () => account.importPage(ctx), admin: () => account.adminPage(ctx) };
+    const ctx = { ...route(), href, asset: '/', geo, guide, api: true, user: user(), me, mine: [], data: server, ...state };
+    ctx.routes = { 'elan-ver': () => post.postPage(ctx), kabinet: () => account.cabinet(ctx), 'daxil-ol': () => account.loginPage(ctx), idxal: () => account.importPage(ctx), admin: () => account.adminPage(ctx) };
     return ctx;
   }
   const mine = store.get('mine', []);
   const own = mine.filter((m) => m.status === 'active' || m.status === 'sold' || m.status === 'rented');
-  const ctx = { ...route(), href, asset: '', geo, user: user(), mine, data: { ...demo, listings: [...own, ...demo.listings] }, ...state };
-  ctx.routes = { 'elan-ver': () => postPage(ctx), kabinet: () => cabinetPage(ctx) };
+  const ctx = { ...route(), href, asset: '', geo, guide, user: user(), mine, data: { ...demo, listings: [...own, ...demo.listings] }, ...state };
+  ctx.routes = { 'elan-ver': () => post.postPage(ctx), kabinet: () => post.cabinetPage(ctx) };
   return ctx;
 }
 
@@ -72,8 +93,17 @@ function show(keepScroll) {
   else { scrollTo(0, scroll); if (focus) (root.querySelector(`main [name="${focus}"]:checked`) ?? root.querySelector(`main [name="${focus}"]`))?.focus({ preventScroll: true }); }
   lastPath = path;
   setupMaps();
-  onScroll(); watchVideos();
-  root.querySelectorAll('[data-action="video"]').forEach((b) => (b.hidden = !ctx.videoMaker));
+  onScroll(); watchVideos(); morePictures();
+  // Only the listing's owner and the admin make a video from it.
+  root.querySelectorAll('[data-action="video"]').forEach((b) => (b.hidden = !(ctx.me?.admin || ctx.me?.own?.includes(+b.dataset.id))));
+}
+// The first pictures of the first page have the line to themselves; when they are here (or late), the rest may start.
+function morePictures() {
+  const html = document.documentElement, on = () => html.classList.add('pics');
+  if (html.classList.contains('pics')) return;
+  const wait = [...root.querySelectorAll('main .ph img:not([loading])')].filter((i) => !i.complete);
+  Promise.all(wait.map((i) => new Promise((ok) => { i.onload = i.onerror = ok; }))).then(on);
+  setTimeout(on, 6000);
 }
 function showFailed() {
   ctx = context();
@@ -89,16 +119,21 @@ async function pickDraft() {
   if (id) {
     const kept = store.get('edit', null);
     // Only a page reload continues an unfinished edit; the button always starts from the saved listing.
-    state.draft = first && kept?.id === id ? kept : await account.editDraft(id);
+    state.draft = first && kept?.id === id ? kept : await (await needAccount()).editDraft(id);
     state.result = null; state.errors = []; state.formError = '';
   } else if (state.draft.editing) { state.draft = { ...blank(), ...oldDraft(store.get('draft', {})) }; state.result = null; }
   else if (state.result?.editing) state.result = null;
 }
+let visit = 0;
 async function navigate() {
+  const now = ++visit;
   state.filtersOpen = false; state.formError = ''; state.errors = [];
   if (route().path !== 'elan-ver') state.result = null;
+  // Somebody who has already gone on to another page must not be pulled back by a slow one.
+  try { await need(); } catch { return now === visit ? showFailed() : undefined; }
+  if (now !== visit) return;
   if (boot) {
-    try { await account.load(route().path, me, route().query); await pickDraft(); } catch (e) { return e.status === 401 || e.status === 403 ? show() : showFailed(); }
+    try { await account?.load(route().path, me, route().query); await pickDraft(); if (now !== visit) return; } catch (e) { if (now !== visit) return; return e.status === 401 || e.status === 403 ? show() : showFailed(); }
     // A page opened from inside the site never reaches the server, so the view is counted here.
     const id = route().path.match(/^elan\/(\d+)/)?.[1];
     if (id && !me?.admin) fetch('/api/tap', { method: 'POST', body: JSON.stringify({ id: +id, kind: 'view' }) });
@@ -367,11 +402,14 @@ root.addEventListener('input', (e) => {
   if (v.duration) v.currentTime = (e.target.value / 1000) * v.duration;
 });
 root.addEventListener('click', (e) => { if (e.target.matches('.reel video')) videoAction('v-play', e.target); });
-let videoWatch;
+let videoWatch, posterWatch;
 function watchVideos() {
   videoWatch?.disconnect();
   videoWatch = new IntersectionObserver((entries) => entries.forEach((x) => { if (!x.isIntersecting && !document.fullscreenElement) x.target.pause(); }), { threshold: 0.2 });
   root.querySelectorAll('main video').forEach((v) => videoWatch.observe(v));
+  posterWatch?.disconnect();
+  posterWatch = new IntersectionObserver((entries, o) => entries.forEach(({ isIntersecting, target: v }) => { if (isIntersecting) { v.style.backgroundImage = `url('${v.dataset.bg}')`; o.unobserve(v); } }), { rootMargin: '300px' });
+  root.querySelectorAll('main video[data-bg]').forEach((v) => posterWatch.observe(v));
 }
 // A silent preview while the pointer rests on a card; nothing is downloaded before that.
 for (const [type, on] of [['pointerover', true], ['pointerout', false]]) root.addEventListener(type, (e) => {
@@ -409,7 +447,7 @@ function readPost(form) {
 }
 // Marks what is wrong on a step; true when the step is complete.
 function stepOk(step) {
-  state.errors = stepErrors(state.draft, ctx, step);
+  state.errors = post.stepErrors(state.draft, ctx, step);
   state.formError = state.errors.length ? message(ctx.lang, state.errors[0]) : '';
   return !state.errors.length;
 }
@@ -425,13 +463,13 @@ async function submit() {
   let res;
   if (boot) {
     if (!me) { toast(tr(ctx.lang)('Göndərmək üçün pulsuz hesab lazımdır.', 'Для отправки нужен бесплатный аккаунт.')); return go(href(ctx.lang, 'daxil-ol', { next: 'elan-ver' })); }
-    try { res = await account.submitListing(state.draft); } catch { return toast(tr(ctx.lang)('Göndərilmədi. Yenidən yoxlayın.', 'Не отправлено. Повторите.')); }
+    try { res = await (await needAccount()).submitListing(state.draft); } catch { return toast(tr(ctx.lang)('Göndərilmədi. Yenidən yoxlayın.', 'Не отправлено. Повторите.')); }
     if (res.outcome !== 'return') {
       if (state.draft.editing) { res.editing = state.draft.id; store.set('edit', null); state.draft = { ...blank(), ...oldDraft(store.get('draft', {})) }; }
       else { state.draft = blank(); store.set('draft', state.draft); }
       await refresh();
     }
-  } else res = submitLocal(context());
+  } else res = post.submitLocal(context());
   if (res.item) {
     const mine = store.get('mine', []).filter((m) => m.id !== res.item.id);
     if (!store.set('mine', [res.item, ...mine])) return toast(tr(ctx.lang)('Cihazda yer qalmayıb, şəkil sayını azaldın.', 'На устройстве нет места, уменьшите число фото.'));
@@ -450,6 +488,9 @@ root.addEventListener('submit', async (e) => {
     const next = href(ctx.lang, path, q);
     state.filtersOpen = false;
     go(next);
+  } else if (form.dataset.form === 'go') {
+    const q = new URLSearchParams(new FormData(form)).toString();
+    go(form.getAttribute('action') + (q ? '?' + q : ''));
   } else if (form.dataset.form === 'post') {
     readPost(form);
     state.result = null;
@@ -479,8 +520,8 @@ root.addEventListener('change', async (e) => {
     show(true);
   } else if (form.dataset.form === 'post') {
     if (e.target.name === 'files') {
-      for (const file of [...e.target.files].slice(0, 10 - state.draft.photos.length)) {
-        try { const p = await preparePhoto(file); state.draft.photos.push(p.url); state.draft.hashes.push(p.hash); }
+      for (const file of [...e.target.files].slice(0, DEFAULTS.photos - state.draft.photos.length)) {
+        try { const p = await post.preparePhoto(file); state.draft.photos.push(p.url); state.draft.hashes.push(p.hash); }
         catch { toast(tr(ctx.lang)('Bu fayl açılmadı.', 'Не удалось открыть файл.')); }
       }
       state.formError = ''; state.errors = []; saveDraft(); show(true);
@@ -547,8 +588,8 @@ root.addEventListener('click', async (e) => {
     go(href(ctx.lang, ctx.path === 'xerite' ? 'xerite' : 'elanlar', { ...ctx.query, area: map.ring.map((p) => p.join(',')).join(';') }));
   }
   if (action === 'clear-area') { const q = { ...ctx.query }; delete q.area; go(href(ctx.lang, ctx.path, q)); }
-  if (action === 'save-search' && boot) account.subscribe(ctx.query).catch(() => {});
-  if (action === 'video') account?.videoDialog(ctx.data.listings.find((l) => l.id === +id));
+  if (action === 'save-search' && boot) needAccount().then((m) => m.subscribe(ctx.query)).catch(() => {});
+  if (action === 'video' && boot) (await needAccount()).videoDialog(ctx.data.listings.find((l) => l.id === +id));
   if (action === 'save-search') {
     const list = store.get('searches', []), key = JSON.stringify(ctx.query);
     if (!list.some((s) => JSON.stringify(s) === key)) store.set('searches', [...list, ctx.query]);
@@ -557,7 +598,7 @@ root.addEventListener('click', async (e) => {
   if (action === 'drop-search') { const list = store.get('searches', []); list.splice(+i, 1); store.set('searches', list); show(true); }
   if (action === 'phone') el.outerHTML = `<a class="phone-shown" href="tel:${esc(el.dataset.phone)}">${esc(el.dataset.phone.replace(/^(\+994)(\d\d)(\d{3})(\d\d)(\d\d)$/, '$1 $2 $3 $4 $5'))}</a>`;
   if (action === 'tip') toast(el.dataset.tip);
-  if (action === 'report' && boot) account.reportDialog(+id);
+  if (action === 'report' && boot) (await needAccount()).reportDialog(+id);
   else if (action === 'report') toast(T('Sınaq versiyasında şikayət göndərilmir. Bu düymə lokal versiyada admin növbəsinə yazır.', 'В тестовой версии жалоба не отправляется. В локальной версии она попадает к администратору.'));
   if (action === 'share') {
     try {
@@ -577,7 +618,7 @@ function postAction(action, { i, id }) {
     // Going ahead is only possible over finished steps.
     const stop = [...Array(n).keys()].find((k) => k >= f.step && !stepOk(k));
     f.step = stop ?? n; state.result = null;
-    if (stop == null) state.errors = returned.filter((c) => stepOf(c) === n);
+    if (stop == null) state.errors = returned.filter((c) => post.stepOf(c) === n);
     saveDraft(); show(true); return stop == null && !state.errors.length ? scrollTo(0, 0) : toFirstError();
   }
   if (action === 'left') swap(n, n - 1);
@@ -601,9 +642,9 @@ function postAction(action, { i, id }) {
 // Removing a map that is still loading rejects its own requests; that is not an error.
 addEventListener('unhandledrejection', (e) => { if (e.reason?.name === 'AbortError' || /aborted/.test(e.reason?.message ?? '')) e.preventDefault(); });
 let down = false;
+if (!boot) await need().catch(() => { down = true; });
 if (boot) {
   try { await refresh(); await pickDraft(); } catch { down = true; server ??= { listings: [], agencies: [], complexes: [], developers: [] }; }
-  account.init({ boot, ctx: () => ctx, show, refresh, toast, saveDraft, go: (path, query) => go(href(ctx.lang, path, query)), edit: (draft) => { state.draft = draft; state.result = null; saveDraft(); go(href(ctx.lang, 'elan-ver')); } });
   navigator.serviceWorker?.register('/sw.js').catch(() => {});
 }
 if (down) showFailed(); else show();

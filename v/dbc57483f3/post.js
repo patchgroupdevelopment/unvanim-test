@@ -1,13 +1,12 @@
 // Four-step posting flow and the device-local "my listings" page.
-import { esc, tr, num, label, money, typeName, district, DISTRICTS, TYPES, DOCS, REPAIRS, PURPOSES, UTIL, listingTitle, listingPath, slugify } from './core.js';
-import { check, message, formErrors, normalisePhone, isExpired, ownFields, answer, answerText, PHONE_EXAMPLE, HAS_FLOOR, HAS_ROOMS, HAS_BUILD } from './rules.js';
+import { bakuDay, esc, tr, num, label, money, typeName, district, DISTRICTS, TYPES, DOCS, REPAIRS, PURPOSES, UTIL, listingTitle, listingPath, slugify } from './core.js';
+import { DEFAULTS, check, message, formErrors, normalisePhone, isExpired, ownFields, answer, answerText, PHONE_EXAMPLE, HAS_FLOOR, HAS_ROOMS, HAS_BUILD } from './rules.js';
 import { photo, icon, TYPE_ICON, emptyBox, head } from './views.js';
 
 const STEP_FIELDS = [['deal', 'type', 'district', 'address'], ['price', 'area', 'rooms', 'priceWrong', 'areaWrong', 'sotWrong', 'roomsWrong', 'floorWrong', 'floorsWrong', 'floorHigh'], ['photos', 'duplicatePhoto', 'words'], ['name', 'phone', 'limit', 'blocked']];
 // What still has to be fixed on one step. Name and phone are judged by the bot after sending.
 export const stepErrors = (f, ctx, step) => (step === 3 ? (f.agree || f.editing ? [] : ['agree']) : formErrors(toListing(f, ctx)).filter((c) => STEP_FIELDS[step].includes(c)));
 export const stepOf = (code) => Math.max(0, STEP_FIELDS.findIndex((s) => s.includes(code)));
-export const blank = () => ({ step: 0, deal: 'sale', type: '', district: '', address: '', lat: null, lon: null, land: { boundary: [] }, doc: '', price: '', area: '', sot: '', rooms: '', floor: '', floors: '', newBuild: '', repair: '', mortgage: '', complex: '', photos: [], hashes: [], text: '', kind: 'owner', agency: '', name: '', phone: '', agree: false, weekly: false });
 
 export function toListing(f, ctx) {
   const agency = f.kind === 'agency' ? ctx.data.agencies.find((a) => a.id === f.agency) : null;
@@ -21,11 +20,51 @@ export function toListing(f, ctx) {
 
 const opt = (v, t, cur) => `<option value="${esc(v)}"${String(cur) === String(v) ? ' selected' : ''}>${esc(t)}</option>`;
 
+// What a person reads before posting. The same words are on the server page, so they also work without JavaScript.
+const PAGE = {
+  title: ['Pulsuz əmlak elanı ver: ev, mənzil, torpaq | Unvanim.az', 'Подать объявление о недвижимости бесплатно | Unvanim.az'],
+  h1: ['Pulsuz əmlak elanı ver', 'Подать объявление о недвижимости бесплатно'],
+  lead: ['Evinizi, mənzilinizi, torpağınızı və ya obyektinizi pulsuz yerləşdirin. Alıcı və kirayəçi sizinlə birbaşa danışır.', 'Разместите дом, квартиру, участок или объект бесплатно. Покупатель и арендатор свяжутся с вами напрямую.'],
+  desc: ['Ev, mənzil, torpaq və obyekt elanını pulsuz yerləşdirin. Şəkil əlavə edin, qiyməti yazın, alıcı sizinlə birbaşa danışsın.', 'Разместите объявление о квартире, доме, участке или объекте бесплатно. Добавьте фото и цену, покупатель свяжется с вами напрямую.'],
+};
+function guide(ctx) {
+  const T = tr(ctx.lang), bot = { ...DEFAULTS, ...ctx.data.bot };
+  const a = (path, text) => `<a href="${ctx.href(ctx.lang, path)}">${text}</a>`;
+  const list = (items) => `<ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>`;
+  return `<div class="post-guide">
+<section><h2>${T('Elan üç addımda', 'Объявление в три шага')}</h2><ol class="steps">
+<li><h3>${T('Məlumatı yazın', 'Заполните данные')}</h3><p>${T('Əmlakın növünü, yerini və qiymətini yazın.', 'Укажите тип недвижимости, место и цену.')}</p></li>
+<li><h3>${T('Şəkilləri əlavə edin', 'Добавьте фото')}</h3><p>${T('Birinci şəkil elanın üzü olur. Sıranı istədiyiniz vaxt dəyişə bilərsiniz.', 'Первое фото станет обложкой. Порядок можно поменять в любой момент.')}</p></li>
+<li><h3>${T('Göndərin', 'Отправьте')}</h3><p>${T('Elan avtomatik yoxlanır və yayımlanır. Şübhəli bir şey varsa, əvvəlcə admin baxır.', 'Объявление проверяется автоматически и публикуется. Если что-то вызвало сомнение, сначала его смотрит администратор.')}</p></li></ol></section>
+<section><h2>${T('Nə lazımdır', 'Что понадобится')}</h2>${list([
+    T('Əməliyyat: satış, aylıq kirayə və ya günlük kirayə.', 'Сделка: продажа, аренда по месяцам или посуточно.'),
+    T('Rayon və ünvan. Dəqiq nöqtəni xəritədə göstərmək istəyə görədir.', 'Район и адрес. Точку на карте можно поставить по желанию.'),
+    T('Qiymət manatla, sahə kvadratmetrlə. Torpağın sahəsi sotla yazılır.', 'Цена в манатах, площадь в квадратных метрах. Площадь земли указывают в сотках.'),
+    T('Mənzil, ev və bağ üçün otaqların sayı.', 'Для квартиры, дома и дачи: число комнат.'),
+    T('Ən azı bir şəkil. Kənardan və içəridən işıqlı şəkillər əmlakı daha aydın göstərir.', 'Хотя бы одно фото. Светлые снимки снаружи и внутри лучше показывают объект.'),
+    T('Adınız və Azərbaycan mobil nömrəniz: alıcı sizə bu nömrə ilə yazır və ya zəng edir.', 'Имя и мобильный номер Азербайджана: по нему вам напишет или позвонит покупатель.')])}</section>
+<section><h2>${T('Şərtlər', 'Условия')}</h2>${list([
+    T('Elan vermək, düzəltmək və yeniləmək pulsuzdur.', 'Размещение, правки и продление бесплатны.'),
+    T(`Hər elana ${DEFAULTS.photos} şəkilə qədər əlavə edə bilərsiniz.`, `К каждому объявлению можно добавить до ${DEFAULTS.photos} фото.`),
+    T(`Elan ${bot.expireDays} gün qalır, sonra onu pulsuz yeniləyirsiniz.`, `Объявление висит ${bot.expireDays} дней, потом его можно бесплатно продлить.`),
+    T(`Bir nömrədən bir gündə ${bot.perDay} elana qədər göndərmək olar.`, `С одного номера можно отправить до ${bot.perDay} объявлений в день.`),
+    T('Göndərmək üçün pulsuz hesab açılır. Elanı sonra həmin hesabdan dəyişir və ya bağlayırsınız.', 'Для отправки нужен бесплатный аккаунт. Через него вы потом измените или закроете объявление.'),
+    T('Qiyməti sonradan endirsəniz, kartda «Qiymət düşüb» nişanı görünür. Əmlak satılanda və ya kirayə veriləndə elanı bağlayın ki, artıq zəng gəlməsin.', 'Если позже снизите цену, на карточке появится метка «Цена снижена». Когда объект продан или сдан, закройте объявление, чтобы не было лишних звонков.')])}
+<p>${T(`Bütün tələblər ${a('qaydalar', 'elan yerləşdirmə qaydalarında')} yazılıb. Agentliksinizsə, ${a('agentlikler-ucun', 'agentliklər üçün səhifəyə')} baxın. Alıcı ilə görüşməzdən əvvəl ${a('tehlukesiz-alis', 'təhlükəsizlik məsləhətlərini')} oxuyun.`, `Все требования описаны в ${a('qaydalar', 'правилах размещения')}. Для агентств есть ${a('agentlikler-ucun', 'отдельная страница')}. Перед встречей с покупателем прочитайте ${a('tehlukesiz-alis', 'советы по безопасности')}.`)}</p></section></div>`;
+}
+// The server's version: everything to read, and a place that the form takes once the scripts are there.
+export function postPublic(ctx) {
+  const T = tr(ctx.lang);
+  return { title: T(...PAGE.title), desc: T(...PAGE.desc), trail: [[T('Elan ver', 'Подать объявление'), 'elan-ver']], html: `<div class="post">${head(T(...PAGE.h1), T(...PAGE.lead))}
+<p class="post-wait" role="status">${T('Forma açılır…', 'Форма открывается…')}</p><noscript><p class="note">${T('Formanı doldurmaq üçün brauzerdə JavaScript açıq olmalıdır.', 'Чтобы заполнить форму, включите JavaScript в браузере.')}</p></noscript>
+${guide(ctx)}</div>` };
+}
+
 export function postPage(ctx) {
   const T = tr(ctx.lang), f = ctx.draft, land = f.type === 'torpaq';
   const names = [T('Növ və ünvan', 'Тип и адрес'), T('Qiymət və sahə', 'Цена и площадь'), T('Şəkillər', 'Фото'), T('Telefon və göndər', 'Телефон и отправка')];
   const fixing = f.editing ? f.id : ctx.result?.editing;
-  const title = fixing ? T(`№${fixing} elanına düzəliş`, `Правка объявления №${fixing}`) : T('Pulsuz elan ver', 'Подать бесплатное объявление');
+  const title = fixing ? T(`№${fixing} elanına düzəliş`, `Правка объявления №${fixing}`) : T(...PAGE.h1);
   if (f.editing) names[3] = T('Yoxla və saxla', 'Проверка и сохранение');
   const wrong = (...codes) => (ctx.errors ?? []).find((c) => codes.includes(c));
   const hint = (name, code) => (code ? `<small class="err" id="e-${name}">${icon.alert}${esc(message(ctx.lang, code))}</small>` : '');
@@ -61,7 +100,7 @@ ${land ? sel('purpose', T('Təyinat', 'Назначение'), opt('', T('Seçin
 ${HAS_BUILD.includes(f.type) ? yesNo('newBuild', T('Tikili', 'Дом'), T('Yeni tikili', 'Новостройка'), T('Köhnə tikili', 'Вторичный')) : ''}${f.deal === 'sale' ? yesNo('mortgage', T('İpoteka', 'Ипотека'), T('Mümkündür', 'Возможна'), T('Yoxdur', 'Нет')) : ''}
 ${land ? `<div class="wide checks">${Object.keys(UTIL).map((k) => check_('util_' + k, label(ctx.lang, UTIL, k), f.land[k])).join('')}</div>` : ''}
 ${f.type === 'menzil' ? sel('complex', T('Yaşayış kompleksi (istəyə görə)', 'Жилой комплекс (необязательно)'), opt('', '—', f.complex) + ctx.data.complexes.map((c) => opt(c.id, c.name, f.complex)).join('')) : ''}`,
-    () => `<div class="wide${wrong('photos', 'duplicatePhoto') ? ' bad' : ''}"><label class="upload drop"><input type="file" name="files" accept="image/*" multiple>${icon.camera}<b>${T('Şəkil əlavə edin', 'Добавьте фото')}</b><small>${T(`Ən çoxu 10 şəkil. Seçilib: ${f.photos.length}`, `До 10 фото. Выбрано: ${f.photos.length}`)}</small></label>${hint('photos', wrong('photos', 'duplicatePhoto'))}
+    () => `<div class="wide${wrong('photos', 'duplicatePhoto') ? ' bad' : ''}"><label class="upload drop"><input type="file" name="files" accept="image/*" multiple>${icon.camera}<b>${T('Şəkil əlavə edin', 'Добавьте фото')}</b><small>${T(`Ən çoxu ${DEFAULTS.photos} şəkil. Seçilib: ${f.photos.length}`, `До ${DEFAULTS.photos} фото. Выбрано: ${f.photos.length}`)}</small></label>${hint('photos', wrong('photos', 'duplicatePhoto'))}
 ${f.photos.length ? `<ul class="uploads">${f.photos.map((p, i) => `<li>${typeof p === 'number' ? photo(ctx, p, `${T('Şəkil', 'Фото')} ${i + 1}`) : `<img src="${esc(p)}" alt="${T('Şəkil', 'Фото')} ${i + 1}">`}${i === 0 ? `<b class="cover">${T('Üz şəkli', 'Обложка')}</b>` : ''}<span class="up-btns"><button type="button" data-post="left" data-i="${i}" aria-label="${T('Əvvələ', 'Левее')}"${i ? '' : ' disabled'}>${icon.left}</button><button type="button" data-post="right" data-i="${i}" aria-label="${T('Sona', 'Правее')}"${i < f.photos.length - 1 ? '' : ' disabled'}>${icon.right}</button><button type="button" data-post="remove" data-i="${i}" aria-label="${T('Sil', 'Удалить')}">${icon.x}</button></span>${i ? `<button type="button" class="link" data-post="cover" data-i="${i}">${T('Üz şəkli et', 'Сделать обложкой')}</button>` : ''}</li>`).join('')}</ul>` : ''}
 <p class="meta">${T('Kənardan, qonaq otağından və mətbəxdən işıqlı şəkillər elanı daha aydın göstərir.', 'Светлые фото снаружи, гостиной и кухни лучше показывают объект.')}${ctx.api ? '' : ' ' + T('Sınaq linkində şəkillər yalnız bu cihazda qalır. Video yükləmə hələ yoxdur.', 'На тестовой ссылке фото остаются только на этом устройстве. Загрузки видео пока нет.')}</p></div>
 <label class="wide"><span>${T('Təsvir (istəyə görə)', 'Описание (необязательно)')}</span><textarea name="text" rows="5" maxlength="2000"${bad('text', wrong('words'))}>${esc(f.text)}</textarea>${hint('text', wrong('words'))}</label>${f.editing ? `<label class="wide"><span>${T('Təsvir, rusca (istəyə görə)', 'Описание на русском (необязательно)')}</span><textarea name="textRu" rows="4" maxlength="2000">${esc(f.textRu ?? '')}</textarea></label>` : ''}`,
@@ -79,13 +118,13 @@ ${r.reasons.length ? `<ul>${r.reasons.map((c) => `<li><span>${esc(message(ctx.la
 ${r.outcome !== 'return' ? `${ctx.api ? '' : `<p class="meta">${T('Sınaq versiyası: elan yalnız bu cihazda görünür.', 'Тестовая версия: объявление видно только на этом устройстве.')}</p>`}<p class="actions">${r.editing ? `<a class="btn primary" href="${ctx.href(ctx.lang, 'admin', { tab: 'elan', id: r.editing })}">${T('Elana bax', 'Открыть объявление')}</a><a class="btn" href="${ctx.href(ctx.lang, 'admin', { tab: 'queue' })}">${T('Növbəyə qayıt', 'К очереди')}</a>` : `${r.outcome === 'publish' ? `<a class="btn primary" href="${ctx.href(ctx.lang, r.path)}">${T('Elana bax', 'Открыть объявление')}</a>` : ''}<a class="btn" href="${ctx.href(ctx.lang, 'kabinet')}">${T('Mənim elanlarım', 'Мои объявления')}</a><button type="button" class="btn" data-post="goto" data-i="0">${T('Yeni elan', 'Новое объявление')}</button>`}</p>` : ''}</div></section>` : '';
   const account = ctx.api && !ctx.me ? ` ${T('Göndərmək üçün pulsuz hesab lazımdır.', 'Для отправки нужен бесплатный аккаунт.')} <a href="${ctx.href(ctx.lang, 'daxil-ol', { next: 'elan-ver' })}">${T('Daxil ol', 'Войти')}</a>` : '';
   const open = !r || r.outcome === 'return';
-  const html = `<div class="post">${head(title, fixing ? '' : T('Qaralama bu cihazda avtomatik saxlanılır.', 'Черновик автоматически сохраняется на этом устройстве.') + account)}
+  const html = `<div class="post">${head(title, fixing ? '' : T(...PAGE.lead) + ' ' + T('Qaralama bu cihazda avtomatik saxlanılır.', 'Черновик автоматически сохраняется на этом устройстве.') + account)}
 ${open ? `<ol class="progress" data-now="${T('Addım', 'Шаг')} ${f.step + 1}/4: ${names[f.step]}">${names.map((n, i) => `<li${i === f.step ? ' aria-current="step"' : ''}${i < f.step ? ' class="ok"' : ''}><button type="button" data-post="goto" data-i="${i}"><small>${T('Addım', 'Шаг')} ${i + 1}/4</small>${n}</button></li>`).join('')}</ol>` : ''}
 ${result}
 ${open ? `<form class="post-form" data-form="post" novalidate><h2>${names[f.step]}</h2><div class="post-grid">${body}</div>
 <p class="form-error" role="alert">${esc(ctx.formError ?? '')}</p>
-<div class="post-nav">${f.step ? `<button type="button" class="btn" data-post="back">${icon.left}${T('Geri', 'Назад')}</button>` : '<span></span>'}<button class="btn primary">${f.step === 3 ? (f.editing ? T('Yadda saxla', 'Сохранить') : T('Göndər', 'Отправить')) : T('Davam et', 'Далее')}</button></div></form>` : ''}</div>`;
-  return { title: `${title} — Unvanim.az`, desc: title, html };
+<div class="post-nav">${f.step ? `<button type="button" class="btn" data-post="back">${icon.left}${T('Geri', 'Назад')}</button>` : '<span></span>'}<button class="btn primary">${f.step === 3 ? (f.editing ? T('Yadda saxla', 'Сохранить') : T('Göndər', 'Отправить')) : T('Davam et', 'Далее')}</button></div></form>` : ''}${fixing || r || f.step ? '' : guide(ctx)}</div>`;
+  return fixing ? { title: `${title} | Unvanim.az`, desc: title, html } : { title: T(...PAGE.title), desc: T(...PAGE.desc), html };
 }
 
 // Runs the same bot as the server and keeps the result on this device.
@@ -94,7 +133,7 @@ export function submitLocal(ctx) {
   const existing = ctx.data.listings;
   const res = check(listing, { existing });
   if (res.outcome === 'return') return res;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = bakuDay();
   const old = ctx.mine.find((m) => m.id === listing.id);
   const item = { ...listing, id: listing.id ?? Math.max(9000, ...ctx.mine.map((m) => m.id)) + 1, created: old?.created ?? today, updated: today, local: true, checked: res.outcome === 'publish', demo: false, status: res.outcome === 'publish' ? 'active' : 'review', reasons: res.reasons, priceOld: old && listing.price < old.price ? old.price : old?.priceOld ?? null, draft: { ...ctx.draft, step: 0 } };
   item.history = [...(old?.history ?? []), ...(old?.price === item.price ? [] : [{ at: today, price: item.price }])];
