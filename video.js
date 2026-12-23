@@ -13,6 +13,12 @@ async function picture(p, asset) {
   return { img, x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight };
 }
 function cover(g, s, zoom = 1) {
+  if (s.w > s.h) { // horizontal photos are shown whole, on navy, never cut to a strip
+    const dw = W * (zoom / 1.07), dh = dw * s.h / s.w;
+    g.fillStyle = '#0e2946'; g.fillRect(0, 0, W, H);
+    g.drawImage(s.img, s.x, s.y, s.w, s.h, (W - dw) / 2, Math.max(120, H * 0.4 - dh / 2), dw, dh);
+    return;
+  }
   const k = Math.max(W / s.w, H / s.h) * zoom, w = W / k, h = H / k;
   g.drawImage(s.img, s.x + (s.w - w) / 2, s.y + (s.h - h) / 2, w, h, 0, 0, W, H);
 }
