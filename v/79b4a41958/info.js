@@ -64,8 +64,8 @@ const PAGES = {
     ],
     after: T(`Cavab tapmadınız? ${a('elaqe', 'Bizə yazın')}.`, `Не нашли ответ? ${a('elaqe', 'Напишите нам')}.`),
   }),
-  qaydalar: (T, a, cfg) => ({
-    lead: T('Elan pulsuzdur. Hər elanı yayımdan əvvəl bot yoxlayır, mübahisəli hallara admin baxır.', 'Размещение бесплатно. Каждое объявление до публикации проверяет бот, спорные случаи смотрит администратор.'),
+  qaydalar: (T, a, cfg, ctx) => ({
+    lead: ctx.data.bot?.manual ? T('Elan pulsuzdur. Hər elanı yayımdan əvvəl bot, sonra əməkdaşımız yoxlayır.', 'Размещение бесплатно. Каждое объявление до публикации проверяет бот, затем наш сотрудник.') : T('Elan pulsuzdur. Hər elanı yayımdan əvvəl bot yoxlayır, mübahisəli hallara admin baxır.', 'Размещение бесплатно. Каждое объявление до публикации проверяет бот, спорные случаи смотрит администратор.'),
     desc: T('Unvanim.az-da elan yerləşdirmə qaydaları: bot nəyi yoxlayır, elan nə vaxt geri qayıdır və neçə gün qalır.', 'Правила размещения на Unvanim.az: что проверяет бот, когда объявление возвращается и сколько дней оно активно.'),
     parts: [
       [T('Əsas qaydalar', 'Главное'), [

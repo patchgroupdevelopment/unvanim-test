@@ -1,7 +1,7 @@
 // Browser entry. Static test build: hash routes and device storage. With the server (a #boot tag
 // is present): real addresses, data from the API, accounts from account.js.
-import { esc, tr, makeHref, num, listingPath } from './core.js';
-import { render, layout, videoList, videoWindow, failed } from './views.js';
+import { esc, tr, makeHref, num, priceRange, listingPath } from './core.js';
+import { render, layout, videoList, videoWindow, failed, foundText } from './views.js';
 import { MEDIA } from './media.js';
 import * as geo from './geo.js';
 import { postPage, cabinetPage, submitLocal, preparePhoto, blank, stepErrors, stepOf } from './post.js';
@@ -23,7 +23,7 @@ let server = null, me = null;
 async function refresh() {
   const { user, ...data } = await account.api('data');
   server = data; me = user;
-  if (boot) await account.load(route().path, me);
+  if (boot) await account.load(route().path, me, route().query);
 }
 // Older drafts kept an untouched box as "no"; that was never an answer.
 const oldDraft = (d) => ({ ...d, ...(d.newBuild === false ? { newBuild: '' } : {}), ...(d.mortgage === false ? { mortgage: '' } : {}) });
@@ -81,11 +81,24 @@ function showFailed() {
   root.innerHTML = layout(ctx, failed(ctx));
   scrollTo(0, 0);
 }
+// ?edit=… opens somebody's listing in the posting form (admins only). The admin's own unsent draft is kept apart.
+let opened = false;
+async function pickDraft() {
+  const { path, query } = route(), id = me?.admin && path === 'elan-ver' ? +query.edit : 0, first = !opened;
+  opened = true;
+  if (id) {
+    const kept = store.get('edit', null);
+    // Only a page reload continues an unfinished edit; the button always starts from the saved listing.
+    state.draft = first && kept?.id === id ? kept : await account.editDraft(id);
+    state.result = null; state.errors = []; state.formError = '';
+  } else if (state.draft.editing) { state.draft = { ...blank(), ...oldDraft(store.get('draft', {})) }; state.result = null; }
+  else if (state.result?.editing) state.result = null;
+}
 async function navigate() {
   state.filtersOpen = false; state.formError = ''; state.errors = [];
   if (route().path !== 'elan-ver') state.result = null;
   if (boot) {
-    try { await account.load(route().path, me); } catch (e) { return e.status === 401 || e.status === 403 ? show() : showFailed(); }
+    try { await account.load(route().path, me, route().query); await pickDraft(); } catch (e) { return e.status === 401 || e.status === 403 ? show() : showFailed(); }
     // A page opened from inside the site never reaches the server, so the view is counted here.
     const id = route().path.match(/^elan\/(\d+)/)?.[1];
     if (id && !me?.admin) fetch('/api/tap', { method: 'POST', body: JSON.stringify({ id: +id, kind: 'view' }) });
@@ -139,9 +152,10 @@ async function drawMap(el) {
     if (!el.isConnected) return;
     const points = JSON.parse(el.dataset.map);
     const centre = el.dataset.center ? el.dataset.center.split(',').map(Number) : points[0] ? [points[0].lon, points[0].lat] : [49.87, 40.42];
+    // On phones a listing card would cover the +/- buttons; two fingers zoom there.
     // Raster tiles: the test host blocks web workers, which vector maps need.
     const touch = matchMedia('(pointer: coarse)').matches;
-    const map = Lf.map(el, { center: flip(centre), zoom: points.length === 1 || el.dataset.center ? 14 : 10, scrollWheelZoom: false, dragging: !touch || !!el.dataset.draw || ctx.path === 'xerite' || !!el.closest('.result-map') });
+    const map = Lf.map(el, { center: flip(centre), zoom: points.length === 1 || el.dataset.center ? 14 : 10, zoomControl: innerWidth > 700 || !points.some((p) => p.id != null), scrollWheelZoom: false, dragging: !touch || !!el.dataset.draw || ctx.path === 'xerite' || !!el.closest('.result-map') });
     Lf.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
     maps.push(map); el.map = map;
     map.pins = new Map();
@@ -221,7 +235,7 @@ function segText(form) {
     let text;
     if (out.dataset.value === 'price') {
       const lo = form.elements.min.value, hi = form.elements.max.value;
-      text = lo && hi ? `${num(+lo)} – ${num(+hi)} ₼` : lo ? `${num(+lo)} ₼ +` : hi ? `${T('≤', '≤')} ${num(+hi)} ₼` : T('İstənilən', 'Любая');
+      text = priceRange(ctx.lang, lo, hi) || T('İstənilən', 'Любая');
     } else text = [...pop.querySelectorAll('input:checked')].filter((x) => x.value).map((x) => x.parentElement.textContent.trim()).join(', ') || [...pop.querySelectorAll('input:checked')][0]?.parentElement.textContent.trim() || out.dataset.default;
     out.textContent = text;
   }
@@ -379,7 +393,8 @@ function searchParams(form) {
   return q;
 }
 function saveDraft() {
-  if (!store.set('draft', state.draft)) store.set('draft', { ...state.draft, photos: [], hashes: [] });
+  const key = state.draft.editing ? 'edit' : 'draft';
+  if (!store.set(key, state.draft)) store.set(key, { ...state.draft, photos: [], hashes: [] });
 }
 function readPost(form) {
   const f = state.draft;
@@ -411,14 +426,18 @@ async function submit() {
   if (boot) {
     if (!me) { toast(tr(ctx.lang)('Göndərmək üçün pulsuz hesab lazımdır.', 'Для отправки нужен бесплатный аккаунт.')); return go(href(ctx.lang, 'daxil-ol', { next: 'elan-ver' })); }
     try { res = await account.submitListing(state.draft); } catch { return toast(tr(ctx.lang)('Göndərilmədi. Yenidən yoxlayın.', 'Не отправлено. Повторите.')); }
-    if (res.outcome !== 'return') { state.draft = blank(); store.set('draft', state.draft); await refresh(); }
+    if (res.outcome !== 'return') {
+      if (state.draft.editing) { res.editing = state.draft.id; store.set('edit', null); state.draft = { ...blank(), ...oldDraft(store.get('draft', {})) }; }
+      else { state.draft = blank(); store.set('draft', state.draft); }
+      await refresh();
+    }
   } else res = submitLocal(context());
   if (res.item) {
     const mine = store.get('mine', []).filter((m) => m.id !== res.item.id);
     if (!store.set('mine', [res.item, ...mine])) return toast(tr(ctx.lang)('Cihazda yer qalmayıb, şəkil sayını azaldın.', 'На устройстве нет места, уменьшите число фото.'));
     state.draft = blank(); store.set('draft', state.draft);
   }
-  state.result = { outcome: res.outcome, reasons: res.reasons, path: res.path };
+  state.result = { outcome: res.outcome, reasons: res.reasons, path: res.path, editing: res.editing };
   show(); scrollTo(0, 0);
 }
 
@@ -452,7 +471,7 @@ root.addEventListener('change', async (e) => {
     f.hidden = (f.dataset.kind === 'land') !== (e.target.value === 'torpaq');
     f.querySelectorAll('select, input').forEach((i) => { i.disabled = f.hidden; });
   });
-  if (form?.hasAttribute('data-live')) { root.querySelector('[data-result]').textContent = filterListings(ctx.data.listings, searchParams(form)).length; return; }
+  if (form?.hasAttribute('data-live')) { root.querySelector('[data-found]').innerHTML = foundText(ctx.lang, filterListings(ctx.data.listings, searchParams(form)).length); return; }
   if (!form) return;
   if (form.dataset.form === 'search' && ctx.path !== '') {
     const path = form.action.includes('yeni-tikililer') ? 'yeni-tikililer' : ctx.path;
@@ -467,8 +486,8 @@ root.addEventListener('change', async (e) => {
       state.formError = ''; state.errors = []; saveDraft(); show(true);
     } else {
       readPost(form);
-      // Clears the mark in place: drawing the page again here would swallow a click on the button.
-      if (state.errors.length) { const box = e.target.closest('label, fieldset'); box?.classList.remove('bad'); e.target.removeAttribute('aria-invalid'); box?.querySelector('.err')?.remove(); state.errors = []; state.formError = ''; root.querySelector('.form-error').textContent = ''; }
+      // Hides the mark but keeps its space: if the button moved now, the click that left the field would miss it.
+      if (state.errors.length) { const box = e.target.closest('label, fieldset'); box?.classList.remove('bad'); e.target.removeAttribute('aria-invalid'); const err = box?.querySelector('.err'); if (err) err.style.visibility = 'hidden'; state.errors = []; state.formError = ''; root.querySelector('.form-error').style.visibility = 'hidden'; }
       if (['type', 'kind', 'deal', 'district'].includes(e.target.name)) show(true);
     }
   }
@@ -476,7 +495,7 @@ root.addEventListener('change', async (e) => {
 
 root.addEventListener('input', (e) => {
   const form = e.target.closest('form');
-  if (form?.hasAttribute('data-live') && e.target.type === 'number') root.querySelector('[data-result]').textContent = filterListings(ctx.data.listings, searchParams(form)).length;
+  if (form?.hasAttribute('data-live') && e.target.type === 'number') root.querySelector('[data-found]').innerHTML = foundText(ctx.lang, filterListings(ctx.data.listings, searchParams(form)).length);
   if (form?.dataset.form === 'post' && e.target.type !== 'file') readPost(form);
   if (form?.dataset.form === 'mortgage') {
     const v = Object.fromEntries(new FormData(form));
@@ -583,7 +602,7 @@ function postAction(action, { i, id }) {
 addEventListener('unhandledrejection', (e) => { if (e.reason?.name === 'AbortError' || /aborted/.test(e.reason?.message ?? '')) e.preventDefault(); });
 let down = false;
 if (boot) {
-  try { await refresh(); } catch { down = true; server ??= { listings: [], agencies: [], complexes: [], developers: [] }; }
+  try { await refresh(); await pickDraft(); } catch { down = true; server ??= { listings: [], agencies: [], complexes: [], developers: [] }; }
   account.init({ boot, ctx: () => ctx, show, refresh, toast, saveDraft, go: (path, query) => go(href(ctx.lang, path, query)), edit: (draft) => { state.draft = draft; state.result = null; saveDraft(); go(href(ctx.lang, 'elan-ver')); } });
   navigator.serviceWorker?.register('/sw.js').catch(() => {});
 }

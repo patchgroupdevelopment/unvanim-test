@@ -1,5 +1,5 @@
 // Page renderers. Pure string builders, so the browser and the Worker produce the same markup.
-import { esc, tr, pick, num, dec, money, date, label, typeName, district, DISTRICTS, TYPES, DEALS, DOCS, REPAIRS, PURPOSES, UTIL, COMPLEX_STATUS, OWN_PHONE, metroName, townsOf, plainPlace, listingTitle, listingPath, unitPrice, sizeText, isLand } from './core.js';
+import { esc, tr, pick, num, priceRange, dec, money, date, label, typeName, district, DISTRICTS, TYPES, DEALS, DOCS, REPAIRS, PURPOSES, UTIL, COMPLEX_STATUS, OWN_PHONE, metroName, townsOf, plainPlace, listingTitle, listingPath, unitPrice, sizeText, isLand } from './core.js';
 import { HAS_BUILD } from './rules.js';
 import { filterListings, sortListings, similar, filterComplexes, distances, mortgage } from './logic.js';
 import { MEDIA } from './media.js';
@@ -278,7 +278,7 @@ ${sel('doc', T('Sənəd', 'Документ'), options(ctx, DOCS, q.doc, T('Fər
 ${sel('repair', T('Təmir', 'Ремонт'), options(ctx, REPAIRS, q.repair, T('Fərq etməz', 'Любой')), 'home')}
 ${sel('seller', T('Kimdən', 'От кого'), opt('', T('Fərq etməz', 'Любой'), q.seller) + opt('owner', T('Sahibindən', 'От собственника'), q.seller) + opt('agency', T('Agentlik', 'Агентство'), q.seller))}
 <div class="checks">${chk('mortgage', T('İpoteka', 'Ипотека'))}${chk('video', T('Videolu', 'С видео'))}<span data-kind="land" class="utils"${land ? '' : ' hidden'}>${Object.keys(UTIL).map((k) => chk(k, label(ctx.lang, UTIL, k))).join('')}</span></div></div></div>
-<footer><a class="link" href="${ctx.href(ctx.lang, path)}">${T('Sıfırla', 'Сбросить')}</a><button class="btn primary"><span><span data-result>${found.length}</span> ${T('elanı göstər', 'объявл. показать')}</span></button></footer></form></dialog>`;
+<footer><a class="link" href="${ctx.href(ctx.lang, path)}">${T('Sıfırla', 'Сбросить')}</a><button class="btn primary"><span data-found>${foundText(ctx.lang, found.length)}</span></button></footer></form></dialog>`;
   const html = `<div class="chipbar"><div class="chips-scroll">${chips}</div><button type="button" class="chip filter-btn" data-action="filters">${icon.sliders}${T('Filtrlər', 'Фильтры')}${more ? ` <b>${more}</b>` : ''}</button></div>${dialog}
 <div class="results${forceMap ? ' view-map' : q.view === 'map' ? ' view-map' : ''}"><div class="result-list">
 <div class="toolbar"><h1><span data-count="${found.length}">${found.length}</span> ${T('elan', 'объявл.')}<small>${esc(title)}</small></h1>
@@ -311,7 +311,8 @@ export function gallery(ctx, photos, title) {
 ${list.length > 1 ? `<button type="button" class="btn small all" data-action="zoom" data-i="0">${icon.grid}${T('Bütün şəkilləri göstər', 'Показать все фото')}</button>` : ''}</div>`;
 }
 
-function listing(ctx, id) {
+// ctx.preview: the admin panel shows a listing that visitors may not see yet, without the visitor's buttons.
+export function listing(ctx, id) {
   const T = tr(ctx.lang), l = ctx.data.listings.find((x) => x.id === +id);
   if (!l) return notFound(ctx);
   const title = listingTitle(ctx.lang, l), unit = unitPrice(l), cx = ctx.data.complexes.find((c) => c.id === l.complex);
@@ -339,32 +340,32 @@ function listing(ctx, id) {
   const keys = (cls) => `<ul class="keys ${cls}">${key.map(([i, k, v]) => `<li>${i}<span><b>${esc(v)}</b><small>${k}</small></span></li>`).join('')}</ul>`;
   const state = l.status === 'sold' ? T('Satıldı', 'Продано') : l.status === 'rented' ? T('Kirayə verildi', 'Сдано') : l.status === 'expired' ? T('Elanın müddəti bitib', 'Срок объявления истёк') : '';
   const near = nearList(ctx, l);
-  const calc = l.deal === 'sale' && state === '' ? `<section class="panel"><h2>${T('İpoteka kalkulyatoru', 'Ипотечный калькулятор')}</h2>
+  const calc = l.deal === 'sale' && state === '' && !ctx.preview ? `<section class="panel"><h2>${T('İpoteka kalkulyatoru', 'Ипотечный калькулятор')}</h2>
 <form class="calc" data-form="mortgage" data-price="${l.price}">
 <label>${T('İlkin ödəniş, %', 'Первый взнос, %')}<input name="down" type="number" min="0" max="90" value="20"></label>
 <label>${T('Müddət, il', 'Срок, лет')}<input name="years" type="number" min="1" max="30" value="15"></label>
 <label>${T('İllik faiz, %', 'Ставка, % годовых')}<input name="rate" type="number" min="0" max="40" step="0.1" value="12"></label>
 <p>${T('Aylıq ödəniş', 'Платёж в месяц')}: <output>${num(mortgage(l.price, 20, 15, 12))} ₼</output></p></form>
 <p class="meta">${T('Təxmini hesablamadır, bank təklifi deyil. Faizi özünüz yazın.', 'Ориентировочный расчёт, не предложение банка. Ставку укажите сами.')}</p></section>` : '';
-  const sim = similar(l, ctx.data.listings);
+  const sim = ctx.preview ? [] : similar(l, ctx.data.listings);
   const history = l.history?.length > 1 ? `<section class="panel"><h2>${T('Qiymət tarixçəsi', 'История цены')}</h2><table class="facts">${l.history.map((h) => `<tr><th>${date(h.at)}</th><td>${num(h.price)} ₼</td></tr>`).join('')}</table></section>` : '';
   const fav = ctx.user?.fav?.includes(l.id);
   const tour = l.video && MEDIA[poster(l.video)] ? `<section class="tour" aria-label="${T('Video tur', 'Видеотур')}">
 <div class="reel">${player(ctx, l.video, title)}</div>
 <div class="tour-info"><h2>${T('Video tur', 'Видеотур')}</h2><p class="tour-title">${esc(title)}</p>${keys('tour-keys')}
 <p class="price"><b>${money(ctx.lang, l.price, l.deal)}</b></p>
-${l.status === 'active' ? `<p class="tour-actions"><a class="btn primary" data-tap="call" data-id="${l.id}" href="tel:${l.poster.phone}">${icon.phone}${T('Zəng et', 'Позвонить')}</a><a class="btn wa" data-tap="wa" data-id="${l.id}" href="${waLink(ctx, l)}" target="_blank" rel="noopener">${icon.wa}WhatsApp</a></p>` : ''}</div></section>` : '';
+${l.status === 'active' && !ctx.preview ? `<p class="tour-actions"><a class="btn primary" data-tap="call" data-id="${l.id}" href="tel:${l.poster.phone}">${icon.phone}${T('Zəng et', 'Позвонить')}</a><a class="btn wa" data-tap="wa" data-id="${l.id}" href="${waLink(ctx, l)}" target="_blank" rel="noopener">${icon.wa}WhatsApp</a></p>` : ''}</div></section>` : '';
   const place = placesOf(l).filter((s) => PLACES[s].kind !== 'metro').at(-1) ?? '';
   const at = { deal: l.deal === 'sale' ? 'satiliq' : 'kiraye', type: Object.keys(LAND_TYPES).find((k) => LAND_TYPES[k].types.includes(l.type)) ?? '', rooms: '', place };
   const trail = [...landingTrail(ctx.lang, at), [title, listingPath(l)]];
   const about = String(pick(ctx.lang, l.desc) || l.text || '').replace(/\s+/g, ' ');
   const descr = about.trim() ? `<section class="panel"><h2>${T('Təsvir', 'Описание')}</h2><p>${esc(pick(ctx.lang, l.desc) || l.text)}</p></section>` : '';
-  const html = `${crumbs(ctx, ...trail.map(([t, path], i) => (i === trail.length - 1 ? [`№${l.id}`] : [t, path])))}${state ? `<p class="state-banner">${state}</p>` : ''}
+  const html = `${ctx.preview ? '' : crumbs(ctx, ...trail.map(([t, path], i) => (i === trail.length - 1 ? [`№${l.id}`] : [t, path])))}${state ? `<p class="state-banner">${state}</p>` : ''}
 <div class="listing-page"><header class="listing-head"><div><h1>${esc(title)}</h1><p class="meta"><a href="${ctx.href(ctx.lang, 'rayon/' + l.district)}">${esc(district(l.district)[ctx.lang])}</a>${l.address ? ` · ${esc(l.address)}` : ''} · №${l.id}</p><p class="badges">${sample(ctx, l)}${l.checked ? checkedBadge(ctx) : ''}</p></div>
-<p class="actions"><button type="button" class="link" data-action="share" data-title="${esc(title)}">${icon.share}${T('Paylaş', 'Поделиться')}</button>
+${ctx.preview ? '' : `<p class="actions"><button type="button" class="link" data-action="share" data-title="${esc(title)}">${icon.share}${T('Paylaş', 'Поделиться')}</button>
 <button type="button" class="link save${fav ? ' on' : ''}" data-action="fav" data-id="${l.id}" aria-pressed="${!!fav}">${icon.heart}${fav ? T('Seçilib', 'В избранном') : T('Yadda saxla', 'Сохранить')}</button>
 <label class="link"><input type="checkbox" data-action="compare" data-id="${l.id}"${ctx.user?.cmp?.includes(l.id) ? ' checked' : ''}> ${T('Müqayisə', 'Сравнить')}</label>
-<button type="button" class="link" data-action="video" data-id="${l.id}" hidden>${T('Video hazırla', 'Сделать видео')}</button></p></header>
+<button type="button" class="link" data-action="video" data-id="${l.id}" hidden>${T('Video hazırla', 'Сделать видео')}</button></p>`}</header>
 ${gallery(ctx, l.photos, title)}
 <div class="listing"><div class="listing-main">
 ${keys('')}
@@ -376,9 +377,9 @@ ${cx ? `<section class="panel"><h2>${T('Yaşayış kompleksi', 'Жилой ко�
 <section class="panel"><h2>${T('Yerləşmə', 'Расположение')}</h2>${l.place ? `<p>${esc(plainPlace(pick(ctx.lang, l.place)))}. ${T('Xəritədəki nöqtə təxminidir.', 'Точка на карте приблизительная.')}</p>` : ''}${mapBox(points(ctx, [l]), l.land?.boundary ? `data-boundary='${JSON.stringify(l.land.boundary)}'` : '')}
 ${near.length ? `<ul class="near">${near.map(([k, m]) => `<li><span>${esc(k)}</span><b>≈ ${metres(ctx, m)}</b></li>`).join('')}</ul><p class="meta">${T('Məsafələr xəritədən düz xətt üzrə hesablanıb.', 'Расстояния по прямой, рассчитаны по карте.')}</p>` : ''}</section>
 ${history}${calc}
-<p class="safety">${T('Evi görmədən beh göndərməyin.', 'Не отправляйте задаток, не увидев жильё.')}</p>
+${ctx.preview ? '</div>' : `<p class="safety">${T('Evi görmədən beh göndərməyin.', 'Не отправляйте задаток, не увидев жильё.')}</p>
 <p><button type="button" class="link" data-action="report" data-id="${l.id}">${T('Şikayət et', 'Пожаловаться')}</button></p>
-</div>${contactBox(ctx, l)}</div></div>
+</div>${contactBox(ctx, l)}`}</div></div>
 ${sim.length ? `<section class="block"><h2>${T('Oxşar elanlar', 'Похожие объявления')}</h2>${grid(ctx, sim)}</section>` : ''}`;
   return { title: `${title} — ${money(ctx.lang, l.price, l.deal)} | Unvanim.az`, desc: `${title}, ${money(ctx.lang, l.price, l.deal)}. ${about.length > 110 ? about.slice(0, 110).replace(/\s\S*$/, '') + '…' : about}`.trim(), html, listing: l, trail, place };
 }
@@ -486,12 +487,14 @@ ${cxs.length ? `<section class="block"><h2>${T('Yaşayış kompleksləri', 'Жи
   return { title: `${title} | Unvanim.az`, desc: `${title}: ${elan(ctx, list.length)}. ${list.length ? facts(ctx.lang, list).slice(0, 3).map(([k, v]) => `${k}: ${v}`).join('. ') + '.' : ''}`.trim(), html, items: list, trail: [[T('Elanlar', 'Объявления'), 'elanlar'], [d[ctx.lang], 'rayon/' + slug]] };
 }
 
+// The button of the filter window.
+export const foundText = (lang, n) => (n ? `<span data-result>${n}</span> ${tr(lang)('elanı göstər', 'объявл. показать')}` : tr(lang)('Uyğun elan yoxdur', 'Нет подходящих объявлений'));
 // "Satış · Mənzil · Nəsimi · 100 000 ₼-dək" instead of raw filter names.
 export function searchLabel(ctx, q) {
   const T = tr(ctx.lang), known = ['deal', 'type', 'district', 'metro', 'rooms', 'min', 'max', 'video', 'area', 'sort'];
   const rest = Object.keys(q).filter((k) => !known.includes(k)).length;
   return [q.deal === 'kiraye' ? T('Kirayə', 'Аренда') : q.deal ? label(ctx.lang, DEALS, q.deal) : '', q.type ? typeName(ctx.lang, q.type) : '', q.rooms ? `${q.rooms} ${T('otaq', 'комн.')}` : '', district(q.district)?.[ctx.lang], q.metro ? `${T('m.', 'м.')} ${metroName(ctx.lang, q.metro)}` : '',
-    q.min || q.max ? `${q.min ? num(+q.min) : 0} – ${q.max ? num(+q.max) : '∞'} ₼` : '', q.area ? T('xəritədə çəkilən sahə', 'область на карте') : '', q.video ? T('videolu', 'с видео') : '', rest ? T(`daha ${rest} filtr`, `ещё фильтров: ${rest}`) : ''].filter(Boolean).join(' · ') || T('Bütün elanlar', 'Все объявления');
+    priceRange(ctx.lang, q.min, q.max), q.area ? T('xəritədə çəkilən sahə', 'область на карте') : '', q.video ? T('videolu', 'с видео') : '', rest ? T(`daha ${rest} filtr`, `ещё фильтров: ${rest}`) : ''].filter(Boolean).join(' · ') || T('Bütün elanlar', 'Все объявления');
 }
 
 function favorites(ctx) {
@@ -552,7 +555,7 @@ function searchPill(ctx) {
   const rent = ['rent', 'daily', 'kiraye'].includes(q.deal);
   const where = (q.metro && metroName(ctx.lang, q.metro)) || district(q.district)?.[ctx.lang] || T('Rayon, metro', 'Район, метро');
   const kind = q.type ? typeName(ctx.lang, q.type) : T('Hamısı', 'Все');
-  const price = q.min || q.max ? `${num(+q.min || 0)} – ${q.max ? num(+q.max) : '∞'} ₼` : T('İstənilən', 'Любая');
+  const price = priceRange(ctx.lang, q.min, q.max) || T('İstənilən', 'Любая');
   const seg = (k, name, value) => `<button type="button" class="seg" data-action="seg" data-seg="${k}" aria-expanded="false"><b>${name}</b><span data-value="${k}">${esc(value)}</span></button>`;
   return `<form class="pill pill-form" data-form="search" action="${ctx.href(ctx.lang, 'elanlar')}" method="get" role="search">
 <button type="button" class="pill-small" data-action="pill-open"><b>${esc(where === T('Rayon, metro', 'Район, метро') ? T('İstənilən yer', 'Где угодно') : where)}</b><i></i><b>${q.type ? esc(kind) : T('Əmlak', 'Жильё')}</b><i></i><b>${q.min || q.max ? esc(price) : T('Qiymət', 'Цена')}</b><span class="go">${icon.search}</span></button>
@@ -563,7 +566,7 @@ function searchPill(ctx) {
 ${metros.length ? `<p>${T('Metro', 'Метро')}</p><div class="opts">${radio('metro', '', T('Fərq etməz', 'Любое'), q.metro)}${metros.map((m) => radio('metro', m, metroName(ctx.lang, m), q.metro)).join('')}</div>` : ''}</div>
 <div class="pop pop-type" data-pop="type" hidden><div class="tiles">${radio('type', '', `${icon.grid}${T('Hamısı', 'Все')}`, q.type)}${Object.keys(TYPES).map((k) => radio('type', k, `${TYPE_ICON[k]}${typeName(ctx.lang, k)}`, q.type)).join('')}</div></div>
 <div class="pop pop-price" data-pop="price" hidden><p>${T('Qiymət aralığı, ₼', 'Диапазон цены, ₼')}</p><div class="range"><input name="min" type="number" min="0" inputmode="numeric" placeholder="${T('min', 'от')}" aria-label="${T('Minimum qiymət', 'Цена от')}" value="${esc(q.min ?? '')}"><input name="max" type="number" min="0" inputmode="numeric" placeholder="${T('maks', 'до')}" aria-label="${T('Maksimum qiymət', 'Цена до')}" value="${esc(q.max ?? '')}"></div>
-<div class="opts">${PRICES[rent ? 'rent' : 'sale'].map(([a, b]) => `<button type="button" class="chip" data-action="range" data-min="${a || ''}" data-max="${b}">${b === '' ? `${num(a)}+` : `${num(a)} – ${num(b)}`} ₼</button>`).join('')}</div></div></div></form>`;
+<div class="opts">${PRICES[rent ? 'rent' : 'sale'].map(([a, b]) => `<button type="button" class="chip" data-action="range" data-min="${a || ''}" data-max="${b}">${priceRange(ctx.lang, a, b)}</button>`).join('')}</div></div></div></form>`;
 }
 
 export function layout(ctx, main) {
