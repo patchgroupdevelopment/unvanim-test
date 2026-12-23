@@ -1,0 +1,108 @@
+// Listing bot. Rule based, no AI. Pure: the same code runs in the browser and on the server.
+import { isLand } from './core.js';
+
+export const DEFAULTS = { perDay: 5, expireDays: 30, queueLow: 0.35, queueHigh: 3, rejectLow: 0.1, rejectHigh: 10, textSame: 0.85 };
+export const BANNED = ['kazino', 'mərc', 'narkotik', 'porno', 'escort', 'intim', 'kredit kartı satılır', 'казино', 'ставки', 'наркот', 'порно', 'эскорт', 'интим'];
+
+// Typical sale price per m² (land: per sot), used only to spot typing mistakes and bait prices.
+const BASE = { sebail: 3200, nesimi: 2600, nerimanov: 2400, yasamal: 2200, xetai: 1900, nizami: 1800, bineqedi: 1500, sabuncu: 1300, suraxani: 1200, xezer: 1400, abseron: 900, sumqayit: 1100, qaradag: 900, pirallahi: 800 };
+export function typicalUnit(l) {
+  const base = BASE[l.district] ?? 1500;
+  if (isLand(l)) return base * 7;
+  return base * ({ ofis: 1.1, obyekt: 1.4, qaraj: 0.35, bag: 0.8 }[l.type] ?? 1);
+}
+
+export const normalisePhone = (s) => {
+  let d = String(s ?? '').replace(/[^\d]/g, '');
+  if (d.startsWith('994')) d = d.slice(3);
+  else if (d.startsWith('0')) d = d.slice(1);
+  return /^(10|50|51|55|60|70|77|99)[2-9]\d{6}$/.test(d) ? '+994' + d : null;
+};
+
+const words = (s) => new Set(String(s ?? '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2));
+export function textSimilarity(a, b) {
+  const x = words(a), y = words(b);
+  if (x.size < 8 || y.size < 8) return 0;
+  let same = 0;
+  for (const w of x) if (y.has(w)) same++;
+  return same / (x.size + y.size - same);
+}
+// Difference hashes are 16 hex characters; up to 5 different bits means the same picture.
+export function hashDistance(a, b) {
+  if (!a || !b || a.length !== b.length) return 64;
+  let bits = 0;
+  for (let i = 0; i < a.length; i++) { let x = parseInt(a[i], 16) ^ parseInt(b[i], 16); while (x) { bits += x & 1; x >>= 1; } }
+  return bits;
+}
+
+export const MESSAGES = {
+  type: ['Əmlakın növünü seçin.', 'Выберите тип недвижимости.'],
+  deal: ['Satış və ya kirayə seçin.', 'Выберите продажу или аренду.'],
+  district: ['Rayonu seçin.', 'Выберите район.'],
+  address: ['Ünvanı yazın (ən azı 5 hərf).', 'Укажите адрес (минимум 5 символов).'],
+  price: ['Qiyməti yazın.', 'Укажите цену.'],
+  area: ['Sahəni yazın.', 'Укажите площадь.'],
+  rooms: ['Otaq sayını yazın.', 'Укажите число комнат.'],
+  photos: ['Ən azı 1 şəkil əlavə edin.', 'Добавьте хотя бы 1 фото.'],
+  name: ['Adınızı yazın.', 'Укажите имя.'],
+  phone: ['Telefon düzgün deyil. Nümunə: +994 50 123 45 67.', 'Неверный номер. Пример: +994 50 123 45 67.'],
+  words: ['Mətndə qadağan olunmuş söz var.', 'В тексте есть запрещённое слово.'],
+  priceWrong: ['Qiymət bu rayon üçün mümkün deyil. Rəqəmi yoxlayın.', 'Такая цена в этом районе невозможна. Проверьте число.'],
+  priceOdd: ['Qiymət bu rayon üçün qeyri-adidir, admin yoxlayacaq.', 'Цена необычна для района, проверит администратор.'],
+  duplicatePhoto: ['Bu şəkil başqa elanda artıq var, admin yoxlayacaq.', 'Это фото уже есть в другом объявлении, проверит администратор.'],
+  duplicateOwn: ['Bu əmlakı artıq yerləşdirmisiniz. Köhnə elanı redaktə edin.', 'Вы уже разместили этот объект. Измените старое объявление.'],
+  duplicateText: ['Mətn başqa elana çox oxşayır, admin yoxlayacaq.', 'Текст очень похож на другое объявление, проверит администратор.'],
+  limit: ['Bu nömrədən bir gündə çox elan göndərilib. Sabah cəhd edin.', 'С этого номера слишком много объявлений за день. Попробуйте завтра.'],
+  blocked: ['Bu nömrə bloklanıb. Bizimlə əlaqə saxlayın.', 'Этот номер заблокирован. Свяжитесь с нами.'],
+};
+export const message = (lang, code) => MESSAGES[code]?.[lang === 'ru' ? 1 : 0] ?? code;
+
+export function missingFields(l) {
+  const out = [];
+  if (!l.type) out.push('type');
+  if (!l.deal) out.push('deal');
+  if (!l.district) out.push('district');
+  if (String(l.address ?? '').trim().length < 5) out.push('address');
+  if (!(+l.price > 0)) out.push('price');
+  if (!(+(l.type === 'torpaq' ? l.sot : l.area) > 0)) out.push('area');
+  if (['menzil', 'ev', 'bag'].includes(l.type) && !(+l.rooms > 0)) out.push('rooms');
+  if (!l.photoCount && !l.photos?.length) out.push('photos');
+  if (String(l.poster?.name ?? '').trim().length < 2) out.push('name');
+  if (!normalisePhone(l.poster?.phone)) out.push('phone');
+  return out;
+}
+
+// Returns { outcome: 'publish' | 'return' | 'queue', reasons: [code] }.
+export function check(l, { existing = [], blocked = [], cfg = DEFAULTS, now = new Date() } = {}) {
+  const reject = missingFields(l), review = [];
+  const phone = normalisePhone(l.poster?.phone);
+  if (phone && blocked.includes(phone)) return { outcome: 'return', reasons: ['blocked'] };
+  const text = `${l.address ?? ''} ${l.text ?? ''} ${l.poster?.name ?? ''}`.toLowerCase();
+  // word start match, so "mərc" does not hit "kommersiya"
+  if (BANNED.some((w) => new RegExp(`(^|[^\\p{L}])${w}`, 'u').test(text))) reject.push('words');
+
+  const size = +(l.type === 'torpaq' ? l.sot : l.area);
+  if (l.deal === 'sale' && +l.price > 0 && size > 0 && l.district) {
+    const ratio = l.price / size / typicalUnit(l);
+    if (ratio < cfg.rejectLow || ratio > cfg.rejectHigh) reject.push('priceWrong');
+    else if (ratio < cfg.queueLow || ratio > cfg.queueHigh) review.push('priceOdd');
+  }
+  const others = existing.filter((o) => o.id !== l.id);
+  const day = now.toISOString().slice(0, 10);
+  if (phone && others.filter((o) => o.poster?.phone === phone && o.created?.slice(0, 10) === day).length >= cfg.perDay) reject.push('limit');
+  for (const o of others) {
+    const samePhoto = (l.hashes ?? []).some((h) => (o.hashes ?? []).some((g) => hashDistance(h, g) <= 5));
+    const sameText = textSimilarity(l.text, o.text) >= cfg.textSame;
+    if ((samePhoto || sameText) && phone && o.poster?.phone === phone && o.status !== 'sold') {
+      if (o.district === l.district && +o.price === +l.price) { reject.push('duplicateOwn'); break; }
+    }
+    if (samePhoto && !review.includes('duplicatePhoto')) review.push('duplicatePhoto');
+    if (sameText && !review.includes('duplicateText')) review.push('duplicateText');
+  }
+  if (reject.length) return { outcome: 'return', reasons: reject };
+  if (review.length) return { outcome: 'queue', reasons: review };
+  return { outcome: 'publish', reasons: [] };
+}
+
+export const expiresAt = (iso, cfg = DEFAULTS) => new Date(Date.parse(iso) + cfg.expireDays * 864e5).toISOString().slice(0, 10);
+export const isExpired = (l, now = new Date(), cfg = DEFAULTS) => !l.demo && expiresAt(l.updated || l.created, cfg) < now.toISOString().slice(0, 10);

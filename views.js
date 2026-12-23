@@ -1,0 +1,514 @@
+// Page renderers. Pure string builders, so the browser and the Worker produce the same markup.
+import { esc, tr, pick, num, money, date, label, typeName, district, DISTRICTS, TYPES, DEALS, DOCS, REPAIRS, PURPOSES, UTIL, COMPLEX_STATUS, OWN_PHONE, listingTitle, listingPath, unitPrice, sizeText, isLand } from './core.js';
+import { filterListings, sortListings, similar, filterComplexes, distances, mortgage } from './logic.js';
+import { MEDIA } from './media.js';
+
+const icon = {
+  heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-9-9c-1.2-2.9.6-6.5 4-6.5 2 0 3.6 1 5 3 1.4-2 3-3 5-3 3.4 0 5.2 3.6 4 6.5-2 4.6-9 9-9 9z"/></svg>',
+  wa: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/><path d="M9 8.5c0 3.5 3 6.5 6.5 6.5l1-1.6-2.2-1-1 .9c-1.2-.5-2-1.4-2.6-2.6l.9-1-1-2.2z"/></svg>',
+  phone: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l2 5-3 2a12 12 0 0 0 5 5l2-3 5 2v4c0 1-1 2-2 2A17 17 0 0 1 3 6c0-1 1-2 2-2z"/></svg>',
+};
+const nophoto = (ctx) => `<span class="ph ph-none">${tr(ctx.lang)('Şəkil yoxdur', 'Нет фото')}</span>`;
+export const src = (ctx, n, w) => `${ctx.asset}img/${n}-${MEDIA[n].s.find((s) => s >= w) ?? MEDIA[n].s.at(-1)}.webp`;
+// A photo is either one of our own pictures (number, see media.js) or a URL of an uploaded one.
+export function photo(ctx, p, alt, eager, sizes = '(max-width:760px) 100vw, 640px', box = 4 / 3) {
+  if (p == null || (typeof p === 'number' && !MEDIA[p])) return nophoto(ctx);
+  const lazy = eager ? ' fetchpriority="high"' : ' loading="lazy"';
+  if (typeof p !== 'number') return `<span class="ph"><img src="${esc(p)}" alt="${esc(alt)}"${lazy}></span>`;
+  const m = MEDIA[p];
+  // object-fit: cover draws a wide picture wider than its box, so ask for that many more pixels.
+  const zoom = Math.max(1, m.w / m.h / box);
+  if (zoom > 1.02) sizes = sizes.replace(/(\d+)(vw|px)(?=,|$)/g, (_, n, u) => Math.ceil(n * zoom) + u);
+  const set = m.s.map((w) => `${ctx.asset}img/${p}-${w}.webp ${w}w`).join(', ');
+  return `<span class="ph"><img src="${src(ctx, p, 960)}" srcset="${set}" sizes="${sizes}" width="${m.w}" height="${m.h}" alt="${esc(alt)}"${m.x != null ? ` style="object-position:${m.x}% ${m.y}%"` : ''}${lazy} decoding="async">${m.c ? `<small class="credit">${esc(m.c)}</small>` : ''}</span>`;
+}
+
+const svg = (d, cls = '') => `<svg viewBox="0 0 24 24" aria-hidden="true"${cls ? ` class="${cls}"` : ''}>${d}</svg>`;
+Object.assign(icon, {
+  search: svg('<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/>'),
+  user: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.500 4-6.500 8-6.500s7 2 8 6.500"/>'),
+  menu: svg('<path d="M4 7h16M4 12h16M4 17h16"/>'),
+  plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  sale: svg('<path d="M3 11l9-7 9 7M5 9.500V20h14V9.500"/><path d="M10 20v-6h4v6"/>'),
+  rent: svg('<circle cx="8" cy="8" r="4"/><path d="M11 11l9 9M16 16l3-3M13.500 13.500l2.500-2.500"/>'),
+  build: svg('<path d="M4 21V4h10v17M14 10h6v11M2 21h20"/><path d="M7 8h4M7 12h4M7 16h4M17 14h.010M17 17h.010"/>'),
+  agency: svg('<circle cx="9" cy="8" r="3.500"/><path d="M2.500 20c.800-4 3.200-6 6.500-6s5.700 2 6.500 6M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500c2 .800 3.200 2.600 3.600 5.500"/>'),
+  left: svg('<path d="M15 5l-7 7 7 7"/>'),
+  right: svg('<path d="M9 5l7 7-7 7"/>'),
+  arrow: svg('<path d="M4 12h16M14 6l6 6-6 6"/>'),
+  play: svg('<path d="M8 5l12 7-12 7z"/>', 'fill'),
+  pause: svg('<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>', 'fill'),
+  sound: svg('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9c1.500 1.500 1.500 4.500 0 6M18.500 6.500c3 3 3 8 0 11"/>'),
+  muted: svg('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9.500l5 5M21 9.500l-5 5"/>'),
+  full: svg('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'),
+  share: svg('<path d="M12 15V3M8 7l4-4 4 4M5 12v8h14v-8"/>'),
+  map: svg('<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/>'),
+  sliders: svg('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
+  grid: svg('<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>'),
+  area: svg('<path d="M4 4h16v16H4z"/><path d="M8 16l8-8M8 12v4h4M12 8h4v4"/>'),
+  rooms: svg('<path d="M3 18V7M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11" r="2"/>'),
+  floor: svg('<path d="M4 20h4v-4h4v-4h4V8h4"/>'),
+  doc: svg('<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7"/>'),
+  pin: svg('<path d="M12 21c-4-4.500-6-7.800-6-11a6 6 0 0 1 12 0c0 3.200-2 6.500-6 11z"/><circle cx="12" cy="10" r="2.200"/>'),
+  check: svg('<path d="M4 12.500l5 5L20 6.500"/>'),
+});
+const TYPE_ICON = {
+  menzil: icon.build, ev: icon.sale,
+  bag: svg('<path d="M4 20V11l8-6 8 6v9M2 20h20"/><path d="M9 20v-5h6v5"/>'),
+  torpaq: svg('<path d="M3 17l9 4 9-4-9-4zM12 13V4l6 3-6 3"/>'),
+  ofis: svg('<path d="M3 8h18v12H3zM9 8V4h6v4M3 13h18"/>'),
+  obyekt: svg('<path d="M4 10l1.500-6h13L20 10a3 3 0 0 1-5.300 0 3 3 0 0 1-5.400 0A3 3 0 0 1 4 10zM5 13v7h14v-7"/>'),
+  qaraj: svg('<path d="M3 20V9l9-5 9 5v11M7 20v-8h10v8M7 15h10"/>'),
+};
+export const LOGO = '<svg class="mark" viewBox="0 0 92.9 84.2" aria-hidden="true"><path d="M24.456,2.000 L30.706,2.000 L8.250,42.100 L8.250,56.800 L2.000,47.800 L2.000,42.100 Z M37.156,2.000 L43.406,2.000 L20.950,42.100 L20.950,75.088 L14.700,66.088 L14.700,42.100 Z M49.856,2.000 L56.106,2.000 L33.650,42.100 L33.650,82.200 L27.400,82.200 L27.400,42.100 Z M62.556,2.000 L68.806,2.000 L46.350,42.100 L46.350,82.200 L40.100,82.200 L40.100,42.100 Z M84.650,42.100 L90.900,42.100 L71.850,8.082 L68.725,13.663 Z M71.950,42.100 L78.200,42.100 L65.500,19.421 L62.375,25.002 Z M59.250,42.100 L65.500,42.100 L59.150,30.761 L56.025,36.341 Z"/></svg>';
+
+/* ---------- phone frame and video ---------- */
+const poster = (n) => 300 + n;
+// Drawn with CSS only; the screen keeps the 9:16 of the reels.
+export function phone(inner, cls = '') {
+  return `<div class="phone ${cls}"><i class="side a" aria-hidden="true"></i><i class="side b" aria-hidden="true"></i><i class="side c" aria-hidden="true"></i><div class="screen">${inner}<span class="cam" aria-hidden="true"></span></div></div>`;
+}
+export function player(ctx, n, title, eager) {
+  const T = tr(ctx.lang);
+  return `<video playsinline preload="none" poster="${src(ctx, poster(n), 960)}" src="${ctx.asset}vid/${n}.mp4" aria-label="${esc(title)}"${eager ? ' autoplay' : ''}></video>
+<button type="button" class="v-big" data-action="v-play" aria-label="${T('Videonu oynat', 'Воспроизвести видео')}">${icon.play}</button>
+<div class="v-bar"><button type="button" class="v-play" data-action="v-play" aria-label="${T('Oynat və ya dayandır', 'Пуск или пауза')}">${icon.play}${icon.pause}</button>
+<input type="range" class="v-seek" min="0" max="1000" value="0" aria-label="${T('Videoda irəli-geri', 'Перемотка')}">
+<button type="button" class="v-mute" data-action="v-mute" aria-pressed="false" aria-label="${T('Səsi aç və ya bağla', 'Включить или выключить звук')}">${icon.sound}${icon.muted}</button>
+<button type="button" data-action="v-full" aria-label="${T('Tam ekran', 'Во весь экран')}">${icon.full}</button></div>`;
+}
+const videoCard = (ctx, l) => {
+  const T = tr(ctx.lang), title = listingTitle(ctx.lang, l);
+  return `<article class="vcard">${phone(`<button type="button" class="v-open" data-action="v-open" data-id="${l.id}" data-v="${l.video}" aria-label="${T('Videoya bax', 'Смотреть видео')}: ${esc(title)}">${photo(ctx, poster(l.video), title, false, '(max-width:760px) 60vw, 220px')}<span class="v-badge">${icon.play}</span></button>`, 'small')}
+<a href="${ctx.href(ctx.lang, listingPath(l))}"><b>${money(ctx.lang, l.price, l.deal)}</b><span>${esc(where(ctx, l))}</span></a></article>`;
+};
+const where = (ctx, l) => `${typeName(ctx.lang, l.type)} · ${l.place ? pick(ctx.lang, l.place).replace(/\.$/, '') : district(l.district)?.[ctx.lang]}`;
+
+const opt = (v, text, cur) => `<option value="${esc(v)}"${String(cur ?? '') === String(v) ? ' selected' : ''}>${esc(text)}</option>`;
+const options = (ctx, map, cur, any) => opt('', any, cur) + Object.keys(map).map((k) => opt(k, label(ctx.lang, map, k), cur)).join('');
+const districtOptions = (ctx, cur) => opt('', tr(ctx.lang)('Bütün rayonlar', 'Все районы'), cur) + DISTRICTS.map((d) => opt(d.slug, d[ctx.lang], cur)).join('');
+const sample = (ctx, l) => (l.demo ? `<span class="tag sample">${tr(ctx.lang)('Nümunə', 'Пример')}</span>` : '');
+const active = (ctx) => ctx.data.listings.filter((l) => !l.status || l.status === 'active');
+const empty = (ctx, text, path = 'elanlar') => `<div class="empty"><p>${text}</p><a class="btn" href="${ctx.href(ctx.lang, path)}">${tr(ctx.lang)('Bütün elanlar', 'Все объявления')}</a></div>`;
+const head = (title, sub = '') => `<header class="page-head"><h1>${esc(title)}</h1>${sub ? `<p class="lead">${sub}</p>` : ''}</header>`;
+const crumbs = (ctx, ...items) => `<nav class="crumbs" aria-label="breadcrumb"><a href="${ctx.href(ctx.lang)}">${tr(ctx.lang)('Ana səhifə', 'Главная')}</a>${items.map(([t, p]) => (p != null ? `<a href="${ctx.href(ctx.lang, p)}">${esc(t)}</a>` : `<span>${esc(t)}</span>`)).join('')}</nav>`;
+const mapBox = (points, extra = '') => `<div class="map" data-map='${esc(JSON.stringify(points))}' ${extra}></div>`;
+export const points = (ctx, list) => list.filter((l) => l.lat).map((l) => ({ id: l.id, lat: l.lat, lon: l.lon, p: money(ctx.lang, l.price, l.deal), t: `${money(ctx.lang, l.price, l.deal)} · ${listingTitle(ctx.lang, l)}`, u: ctx.href(ctx.lang, listingPath(l)) }));
+const complexPoints = (ctx, list) => list.map((c) => ({ lat: c.lat, lon: c.lon, t: c.name, u: ctx.href(ctx.lang, 'kompleks/' + c.id) }));
+
+export function checkedBadge(ctx) {
+  const T = tr(ctx.lang);
+  const tip = T('Avtomatik yoxlanıb: sahələrin doluluğu, telefon formatı, qiymətin rayona uyğunluğu, təkrar şəkil və mətn. Mülkiyyət və sənədlər yoxlanılmayıb.', 'Проверено автоматически: заполненность полей, формат телефона, соответствие цены району, повторы фото и текста. Право собственности и документы не проверялись.');
+  return `<button type="button" class="tag checked" data-action="tip" aria-label="${esc(tip)}" data-tip="${esc(tip)}">✓ ${T('Yoxlanıb', 'Проверено')}</button>`;
+}
+
+export function card(ctx, l, carousel) {
+  const T = tr(ctx.lang), u = ctx.href(ctx.lang, listingPath(l)), title = listingTitle(ctx.lang, l);
+  const fav = ctx.user?.fav?.includes(l.id);
+  const badge = l.demo ? sample(ctx, l) : l.id === ctx.data.weekly ? `<span class="tag">${T('Həftənin elanı', 'Объявление недели')}</span>` : l.priceOld > l.price ? `<span class="tag drop">${T('Qiymət düşüb', 'Цена снижена')}</span>` : '';
+  const sizes = carousel ? '(max-width:760px) 135vw, 480px' : '(max-width:760px) 46vw, 240px';
+  const photos = carousel ? (l.photos ?? []).slice(0, 6) : (l.photos ?? []).slice(0, 1);
+  const pics = (photos.length ? photos : [null]).map((p, i) => `<a href="${u}"${i ? ' tabindex="-1" aria-hidden="true"' : ''}>${photo(ctx, p, i ? '' : title, false, sizes, 20 / 19)}</a>`).join('');
+  const second = [l.rooms ? `${l.rooms} ${T('otaq', 'комн.')}` : '', sizeText(ctx.lang, l), district(l.district)?.[ctx.lang]].filter(Boolean).join(' · ');
+  return `<article class="card" data-card="${l.id}">
+<div class="card-media"><div class="car">${pics}</div>
+${photos.length > 1 ? `<button type="button" class="car-btn prev" data-action="car" data-d="-1" aria-label="${T('Əvvəlki şəkil', 'Предыдущее фото')}">${icon.left}</button><button type="button" class="car-btn next" data-action="car" data-d="1" aria-label="${T('Növbəti şəkil', 'Следующее фото')}">${icon.right}</button><span class="dots" aria-hidden="true">${photos.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('')}</span>` : ''}
+${badge ? `<span class="tags">${badge}</span>` : ''}${l.video ? `<span class="v-badge" title="${T('Video var', 'Есть видео')}">${icon.play}</span>` : ''}
+<button type="button" class="fav${fav ? ' on' : ''}" data-action="fav" data-id="${l.id}" aria-pressed="${!!fav}" aria-label="${T('Seçilmişlərə əlavə et', 'Добавить в избранное')}">${icon.heart}</button></div>
+<div class="card-body"><h3><a href="${u}">${esc(where(ctx, l))}</a></h3>
+<p class="meta">${esc(second)}</p>
+<p class="price"><b>${money(ctx.lang, l.price, l.deal)}</b>${l.priceOld > l.price ? ` <s>${num(l.priceOld)} ₼</s>` : ''}</p></div></article>`;
+}
+const grid = (ctx, list, carousel) => `<div class="grid">${list.map((l) => card(ctx, l, carousel)).join('')}</div>`;
+
+export function waLink(ctx, l) {
+  const T = tr(ctx.lang);
+  const msg = `${l.demo ? T('(Nümunə elan) ', '(Демо-объявление) ') : ''}${T('Salam! Bu elanla maraqlanıram', 'Здравствуйте! Интересует объявление')}: №${l.id}, ${listingTitle(ctx.lang, l)}`;
+  return `https://wa.me/${l.poster.phone.replace('+', '')}?text=${encodeURIComponent(msg)}`;
+}
+
+function complexCard(ctx, c) {
+  const T = tr(ctx.lang), u = ctx.href(ctx.lang, 'kompleks/' + c.id);
+  return `<article class="card complex"><div class="card-media"><div class="car"><a href="${u}">${photo(ctx, c.photos[0], c.name, false, '(max-width:760px) 60vw, 265px', 20 / 19)}</a></div><span class="tags">${c.demo ? sample(ctx, c) : `<span class="tag">${label(ctx.lang, COMPLEX_STATUS, c.status)}</span>`}</span></div>
+<div class="card-body"><h3><a href="${u}">${esc(c.name.replace(' (Nümunə)', ''))}</a></h3><p class="meta">${district(c.district)[ctx.lang]}${c.metro ? ` · m. ${esc(c.metro)}` : ''} · ${label(ctx.lang, COMPLEX_STATUS, c.status)}</p>
+<p class="price"><b>${num(c.priceFrom)} ₼/m²</b> <span>${T('başlayaraq', 'от')}</span></p></div></article>`;
+}
+const agencyCard = (ctx, a) => {
+  const T = tr(ctx.lang), count = active(ctx).filter((l) => l.agency === a.id).length;
+  return `<a class="agency" href="${ctx.href(ctx.lang, 'agentlik/' + a.id)}"><span class="logo" aria-hidden="true">${esc((a.name.split('"')[1] || a.name).slice(0, 1))}</span><strong>${esc(a.name)}</strong><span class="meta">${district(a.district)?.[ctx.lang] ?? ''} · ${count} ${T('elan', 'объявл.')}</span>${a.demo ? sample(ctx, a) : a.verified ? `<span class="tag checked">✓ ${T('Yoxlanılıb', 'Проверено')}</span>` : ''}</a>`;
+};
+
+// A swipeable row. It only appears when it has enough to fill the screen.
+const row = (ctx, title, href, items, cls = '') => {
+  const T = tr(ctx.lang);
+  return `<section class="block row ${cls}"><div class="block-head"><h2>${href ? `<a href="${href}">${title}<span>${icon.arrow}</span></a>` : title}</h2>
+<div class="row-nav"><button type="button" data-action="row" data-d="-1" aria-label="${T('Geri', 'Назад')}">${icon.left}</button><button type="button" data-action="row" data-d="1" aria-label="${T('İrəli', 'Вперёд')}">${icon.right}</button></div></div>
+<div class="track">${items.join('')}</div></section>`;
+};
+
+function home(ctx) {
+  const T = tr(ctx.lang), L = (p, q) => ctx.href(ctx.lang, p, q), all = sortListings(active(ctx));
+  const own = [...all].sort((a, b) => (b.own ? 1 : 0) - (a.own ? 1 : 0));
+  const rows = [
+    [T('Yeni elanlar', 'Новые объявления'), L('elanlar'), own.sort((a, b) => (b.id === ctx.data.weekly) - (a.id === ctx.data.weekly)).slice(0, 14), 6],
+    [T('Torpaq sahələri', 'Земельные участки'), L('elanlar', { type: 'torpaq' }), own.filter((l) => l.type === 'torpaq'), 6],
+    [T('Evlər, villalar və bağ evləri', 'Дома, виллы и дачи'), L('elanlar', { type: 'ev' }), own.filter((l) => ['ev', 'bag'].includes(l.type) && l.deal === 'sale'), 6],
+    [T('Xırdalanda mənzillər', 'Квартиры в Хырдалане'), L('rayon/abseron'), own.filter((l) => l.type === 'menzil' && l.district === 'abseron'), 6],
+    [T('Satılan mənzillər', 'Квартиры на продажу'), L('elanlar', { type: 'menzil', deal: 'sale' }), own.filter((l) => l.type === 'menzil' && l.deal === 'sale'), 6],
+    [T('Kirayə', 'Аренда'), L('elanlar', { deal: 'kiraye' }), own.filter((l) => l.deal !== 'sale'), 6],
+  ].filter(([, , list, min]) => list.length >= min).map(([t, u, list]) => row(ctx, t, u, list.map((l) => card(ctx, l))));
+  const videos = own.filter((l) => l.video).sort((a, b) => a.id - b.id);
+  const vids = videos.length >= 4 ? row(ctx, T('Videolu elanlar', 'Объявления с видео'), L('elanlar', { video: 1 }), videos.map((l) => videoCard(ctx, l)), 'videos') : '';
+  const cx = ctx.data.complexes.length >= 4 ? row(ctx, T('Yeni yaşayış kompleksləri', 'Новые жилые комплексы'), L('yeni-tikililer'), ctx.data.complexes.map((c) => complexCard(ctx, c)), 'five') : '';
+  const ag = ctx.data.agencies.length >= 3 ? `<section class="block"><div class="block-head"><h2><a href="${L('agentlikler')}">${T('Agentliklər', 'Агентства')}<span>${icon.arrow}</span></a></h2></div><div class="agencies">${ctx.data.agencies.slice(0, 3).map((a) => agencyCard(ctx, a)).join('')}</div></section>` : '';
+  rows.splice(2, 0, vids);
+  const html = `<h1 class="sr">${T('Bakı və Abşeronda ev, mənzil və torpaq elanları', 'Квартиры, дома и участки в Баку и на Абшероне')}</h1>
+${rows.join('')}${cx}${ag}
+<section class="block how"><h2>${T('Elan vermək pulsuzdur', 'Размещение бесплатно')}</h2><p>${T('Elanı yazırsınız, bot yoxlayır, alıcı birbaşa sizə zəng edir və ya WhatsApp-da yazır. VIP və reklam banneri yoxdur.', 'Вы заполняете объявление, бот проверяет, покупатель звонит или пишет вам напрямую. Без VIP и рекламных баннеров.')}</p><a class="btn primary" href="${L('elan-ver')}">${T('Pulsuz elan ver', 'Подать бесплатно')}</a></section>`;
+  return { title: T('Unvanim.az — Bakıda ev, mənzil və torpaq elanları', 'Unvanim.az — квартиры, дома и участки в Баку'), desc: T('Pulsuz əmlak portalı: satış, kirayə, yeni tikililər və agentliklər.', 'Бесплатный портал недвижимости: продажа, аренда, новостройки и агентства.'), html };
+}
+
+function search(ctx, forceMap) {
+  const T = tr(ctx.lang), q = { ...ctx.query };
+  const found = sortListings(filterListings(ctx.data.listings, q), q.sort);
+  const path = forceMap ? 'xerite' : 'elanlar';
+  const inp = (name, ph) => `<input name="${name}" type="number" min="0" inputmode="numeric" placeholder="${ph}" aria-label="${ph}" value="${esc(q[name] ?? '')}">`;
+  // kind: 'land' or 'home' marks a field that only makes sense for that group; app.js switches them with the type.
+  const hide = (kind) => kind && (kind === 'land') !== (q.type === 'torpaq');
+  const sel = (name, text, inner, kind) => `<label${kind ? ` data-kind="${kind}"` : ''}${hide(kind) ? ' hidden' : ''}><span>${text}</span><select name="${name}"${hide(kind) ? ' disabled' : ''}>${inner}</select></label>`;
+  const chk = (name, text) => `<label class="check"><input type="checkbox" name="${name}" value="1"${q[name] ? ' checked' : ''}> ${text}</label>`;
+  const metros = [...new Set(ctx.data.listings.map((l) => l.metro).filter(Boolean))].sort();
+  const more = ['metro', 'build', 'doc', 'repair', 'seller', 'mortgage', 'video', 'gas', 'water', 'power', 'road', 'rooms', 'amin', 'amax', 'purpose', 'min', 'max', 'district'].filter((k) => q[k]).length;
+  const land = q.type === 'torpaq';
+  const title = q.type ? typeName(ctx.lang, q.type, true) : q.deal === 'rent' ? T('Aylıq kirayə', 'Аренда помесячно') : q.deal === 'daily' ? T('Günlük kirayə', 'Посуточная аренда') : q.deal === 'kiraye' ? T('Kirayə elanları', 'Аренда') : q.deal === 'sale' ? T('Satılan əmlak', 'Недвижимость на продажу') : T('Bütün elanlar', 'Все объявления');
+  const without = (k, v) => { const n = { ...q }; delete n.area; if (v == null) delete n[k]; else n[k] = v; return ctx.href(ctx.lang, path, n); };
+  const chip = (k, v, text) => `<a class="chip${String(q[k] ?? '') === v ? ' on' : ''}" href="${without(k, String(q[k] ?? '') === v ? null : v)}">${text}</a>`;
+  const chips = [chip('deal', 'sale', T('Alış', 'Купить')), chip('deal', 'kiraye', T('Kirayə', 'Снять')), chip('deal', 'daily', T('Günlük', 'Посуточно')), '<i class="sep" aria-hidden="true"></i>', ...['menzil', 'ev', 'torpaq', 'bag', 'ofis', 'obyekt'].map((k) => chip('type', k, typeName(ctx.lang, k))), '<i class="sep" aria-hidden="true"></i>', chip('video', '1', T('Videolu', 'С видео')), chip('seller', 'owner', T('Sahibindən', 'От собственника')), chip('doc', 'cixaris', label(ctx.lang, DOCS, 'cixaris'))].join('');
+  const dialog = `<dialog class="fdialog" aria-label="${T('Filtrlər', 'Фильтры')}"><form class="filters" data-form="search" data-live action="${ctx.href(ctx.lang, path)}" method="get">
+<header><h2>${T('Filtrlər', 'Фильтры')}</h2><button type="button" class="round" data-action="close-dialog" aria-label="${T('Bağla', 'Закрыть')}">✕</button></header>
+<div class="fbody"><input type="hidden" name="area" value="${esc(q.area ?? '')}">
+<div class="filter-grid">
+${sel('deal', T('Əməliyyat', 'Сделка'), opt('', T('Hamısı', 'Все'), q.deal) + opt('sale', label(ctx.lang, DEALS, 'sale'), q.deal) + opt('rent', label(ctx.lang, DEALS, 'rent'), q.deal) + opt('daily', label(ctx.lang, DEALS, 'daily'), q.deal) + opt('kiraye', T('Bütün kirayə', 'Вся аренда'), q.deal))}
+${sel('type', T('Növ', 'Тип'), opt('', T('Hamısı', 'Все'), q.type) + Object.keys(TYPES).map((k) => opt(k, typeName(ctx.lang, k), q.type)).join(''))}
+${sel('district', T('Rayon', 'Район'), districtOptions(ctx, q.district))}
+${sel('metro', T('Metro', 'Метро'), opt('', T('Fərq etməz', 'Любое'), q.metro) + metros.map((m) => opt(m, m, q.metro)).join(''))}
+<fieldset><legend>${T('Qiymət, ₼', 'Цена, ₼')}</legend>${inp('min', T('min', 'от'))}${inp('max', T('maks', 'до'))}</fieldset>
+<fieldset><legend>${land ? T('Sahə, sot', 'Площадь, сот.') : T('Sahə, m² (torpaq: sot)', 'Площадь, м² (участок: сот.)')}</legend>${inp('amin', T('min', 'от'))}${inp('amax', T('maks', 'до'))}</fieldset>
+${sel('purpose', T('Təyinat', 'Назначение'), options(ctx, PURPOSES, q.purpose, T('Fərq etməz', 'Любое')), 'land')}${sel('rooms', T('Otaq', 'Комнаты'), opt('', T('Fərq etməz', 'Любое'), q.rooms) + ['1', '2', '3'].map((v) => opt(v, v, q.rooms)).join('') + opt('4', '4+', q.rooms), 'home')}
+${sel('build', T('Tikili', 'Дом'), opt('', T('Fərq etməz', 'Любой'), q.build) + opt('new', T('Yeni tikili', 'Новостройка'), q.build) + opt('old', T('Köhnə tikili', 'Вторичный'), q.build), 'home')}
+${sel('doc', T('Sənəd', 'Документ'), options(ctx, DOCS, q.doc, T('Fərq etməz', 'Любой')))}
+${sel('repair', T('Təmir', 'Ремонт'), options(ctx, REPAIRS, q.repair, T('Fərq etməz', 'Любой')), 'home')}
+${sel('seller', T('Kimdən', 'От кого'), opt('', T('Fərq etməz', 'Любой'), q.seller) + opt('owner', T('Sahibindən', 'От собственника'), q.seller) + opt('agency', T('Agentlik', 'Агентство'), q.seller))}
+<div class="checks">${chk('mortgage', T('İpoteka', 'Ипотека'))}${chk('video', T('Videolu', 'С видео'))}<span data-kind="land" class="utils"${land ? '' : ' hidden'}>${Object.keys(UTIL).map((k) => chk(k, label(ctx.lang, UTIL, k))).join('')}</span></div></div></div>
+<footer><a class="link" href="${ctx.href(ctx.lang, path)}">${T('Sıfırla', 'Сбросить')}</a><button class="btn primary"><span><span data-result>${found.length}</span> ${T('elanı göstər', 'объявл. показать')}</span></button></footer></form></dialog>`;
+  const html = `<div class="chipbar"><div class="chips-scroll">${chips}</div><button type="button" class="chip filter-btn" data-action="filters">${icon.sliders}${T('Filtrlər', 'Фильтры')}${more ? ` <b>${more}</b>` : ''}</button></div>${dialog}
+<div class="results${forceMap ? ' view-map' : q.view === 'map' ? ' view-map' : ''}"><div class="result-list">
+<div class="toolbar"><h1><span data-count="${found.length}">${found.length}</span> ${T('elan', 'объявл.')}<small>${esc(title)}</small></h1>
+<select name="sort" data-sort aria-label="${T('Sıralama', 'Сортировка')}">${opt('', T('Ən yeni', 'Сначала новые'), q.sort)}${opt('cheap', T('Ucuzdan bahaya', 'Сначала дешёвые'), q.sort)}${opt('dear', T('Bahadan ucuza', 'Сначала дорогие'), q.sort)}${opt('unit', T('m² / sot qiyməti', 'Цена за м² / сотку'), q.sort)}${opt('big', T('Sahəyə görə', 'По площади'), q.sort)}</select>
+<button type="button" class="btn small" data-action="save-search">${T('Axtarışı yadda saxla', 'Сохранить поиск')}</button></div>
+${found.length ? grid(ctx, found, true) : empty(ctx, T('Bu filtrlərlə elan tapılmadı.', 'По этим фильтрам ничего не найдено.'))}</div>
+<div class="result-map">${mapBox(points(ctx, found), `data-draw="search" data-area="${esc(q.area ?? '')}"`)}<div class="map-tools"><button type="button" class="btn small" data-action="draw">${T('Ərazi seç', 'Выделить область')}</button>${q.area ? `<button type="button" class="btn small" data-action="clear-area">${T('Ərazini sil', 'Убрать область')}</button>` : ''}</div></div></div>
+<button type="button" class="map-fab" data-action="view">${q.view === 'map' || forceMap ? `${icon.grid}${T('Siyahı', 'Список')}` : `${icon.map}${T('Xəritə', 'Карта')}`}</button>`;
+  return { title: `${title} — Unvanim.az`, desc: T(`${title}: qiymət, sahə, xəritə.`, `${title}: цены, площади, карта.`), html, noindexVariant: Object.values(q).filter(Boolean).length > 0 };
+}
+
+function contactBox(ctx, l) {
+  const T = tr(ctx.lang), a = ctx.data.agencies.find((x) => x.id === l.agency), unit = unitPrice(l);
+  return `<aside class="contact"><p class="price"><b>${money(ctx.lang, l.price, l.deal)}</b>${l.priceOld > l.price ? ` <s>${num(l.priceOld)} ₼</s>` : ''}</p>
+${unit ? `<p class="meta">${num(unit)} ₼ / ${isLand(l) ? T('sot', 'сотка') : 'm²'}</p>` : ''}
+<div class="who"><span class="logo" aria-hidden="true">${l.own ? LOGO : esc(l.poster.name.slice(0, 1))}</span><p><strong>${esc(l.poster.name)}</strong><span class="meta">${l.own ? T('Saytın öz elanı', 'Собственное объявление сайта') : a ? T('Agentlik', 'Агентство') : T('Sahibindən', 'От собственника')}</span></p></div>
+${a ? `<a href="${ctx.href(ctx.lang, 'agentlik/' + a.id)}">${T('Agentliyin bütün elanları', 'Все объявления агентства')}</a>` : ''}
+${l.status === 'active' ? `<div class="contact-actions"><span class="bar-price"><b>${money(ctx.lang, l.price, l.deal)}</b></span><a class="btn primary" data-tap="call" data-id="${l.id}" href="tel:${l.poster.phone}">${icon.phone}<span>${T('Zəng et', 'Позвонить')}</span></a><a class="btn wa" data-tap="wa" data-id="${l.id}" href="${waLink(ctx, l)}" target="_blank" rel="noopener">${icon.wa}<span>WhatsApp</span></a></div>
+<button type="button" class="btn" data-action="phone" data-id="${l.id}" data-phone="${esc(l.poster.phone)}">${T('Nömrəni göstər', 'Показать номер')}</button>
+${l.demo ? `<p class="meta">${T('Nümunə nömrə: zəng getmir.', 'Демо-номер: звонок не пройдёт.')}</p>` : ''}` : ''}</aside>`;
+}
+
+// One strip of photos: a 1 + 4 grid on wide screens, a swipe strip on phones, full screen on click.
+export function gallery(ctx, photos, title) {
+  const T = tr(ctx.lang), list = photos?.length ? photos : [null];
+  const m = typeof list[0] === 'number' ? MEDIA[list[0]] : null;
+  const layout = m && m.w < 1280 ? 'tall' : `n${Math.min(list.length, 5)}`;
+  return `<div class="gallery ${layout}" data-gallery="${esc(JSON.stringify(list.filter((p) => p != null)))}" data-title="${esc(title)}"><div class="shots">${list.map((p, i) => `<button type="button" data-action="zoom" data-i="${i}" aria-label="${T('Şəkli böyüt', 'Увеличить фото')} ${i + 1}">${photo(ctx, p, `${title}, ${i + 1}`, i === 0, layout === 'tall' ? '(max-width:760px) 100vw, 300px' : layout === 'n1' ? '(max-width:760px) 100vw, 1120px' : layout === 'n2' || !i ? '(max-width:760px) 100vw, 660px' : '(max-width:760px) 100vw, 420px', layout === 'tall' ? 4 / 5 : 4 / 3)}</button>`).join('')}</div>
+<span class="counter" aria-hidden="true"><b>1</b> / ${list.length}</span>
+${list.length > 1 ? `<button type="button" class="btn small all" data-action="zoom" data-i="0">${icon.grid}${T('Bütün şəkilləri göstər', 'Показать все фото')}</button>` : ''}</div>`;
+}
+
+function listing(ctx, id) {
+  const T = tr(ctx.lang), l = ctx.data.listings.find((x) => x.id === +id);
+  if (!l) return notFound(ctx);
+  const title = listingTitle(ctx.lang, l), unit = unitPrice(l), cx = ctx.data.complexes.find((c) => c.id === l.complex);
+  const d = ctx.geo && !l.approx ? distances(l, ctx.geo) : {}; // no distances from an approximate point
+  const metres = (m) => (m < 1000 ? `${m} m` : `${(m / 1000).toFixed(1)} km`);
+  const facts = [
+    [T('Elan №', 'Объявление №'), l.id], [T('Növ', 'Тип'), typeName(ctx.lang, l.type)], [T('Əməliyyat', 'Сделка'), label(ctx.lang, DEALS, l.deal)],
+    [T('Sahə', 'Площадь'), sizeText(ctx.lang, l)], isLand(l) || !l.sot ? null : [T('Torpaq', 'Участок'), `${l.sot} ${T('sot', 'сот.')}`],
+    l.rooms ? [T('Otaq', 'Комнаты'), l.rooms] : null, l.floor && l.floors ? [T('Mərtəbə', 'Этаж'), `${l.floor}/${l.floors}`] : null,
+    ['menzil', 'ofis'].includes(l.type) && l.newBuild != null ? [T('Tikili', 'Дом'), l.newBuild ? T('Yeni tikili', 'Новостройка') : T('Köhnə tikili', 'Вторичный')] : null,
+    l.repair ? [T('Təmir', 'Ремонт'), label(ctx.lang, REPAIRS, l.repair)] : null, l.doc ? [T('Sənəd', 'Документ'), label(ctx.lang, DOCS, l.doc)] : null,
+    l.deal === 'sale' && l.mortgage != null ? [T('İpoteka', 'Ипотека'), l.mortgage ? T('Mümkündür', 'Возможна') : T('Yoxdur', 'Нет')] : null,
+    l.land?.purpose ? [T('Təyinat', 'Назначение'), label(ctx.lang, PURPOSES, l.land.purpose)] : null,
+    ...(l.land ? Object.keys(UTIL).map((k) => [label(ctx.lang, UTIL, k), l.land[k] ? T('Var', 'Есть') : T('Yoxdur', 'Нет')]) : []),
+    [T('Yerləşdirilib', 'Размещено'), date(l.created)], [T('Yenilənib', 'Обновлено'), date(l.updated || l.created)],
+  ].filter(Boolean);
+  const key = [
+    [icon.area, T('Sahə', 'Площадь'), sizeText(ctx.lang, l)],
+    l.rooms ? [icon.rooms, T('Otaq', 'Комнаты'), l.rooms] : null,
+    !isLand(l) && l.sot ? [icon.torpaq ?? TYPE_ICON.torpaq, T('Torpaq', 'Участок'), `${l.sot} ${T('sot', 'сот.')}`] : null,
+    l.floor && l.floors ? [icon.floor, T('Mərtəbə', 'Этаж'), `${l.floor}/${l.floors}`] : null,
+    l.doc ? [icon.doc, T('Sənəd', 'Документ'), label(ctx.lang, DOCS, l.doc)] : null,
+    l.repair ? [icon.check, T('Təmir', 'Ремонт'), label(ctx.lang, REPAIRS, l.repair)] : null,
+    unit ? [icon.sale, isLand(l) ? T('1 sot', '1 сотка') : '1 m²', `${num(unit)} ₼`] : null,
+    [icon.pin, T('Rayon', 'Район'), district(l.district)[ctx.lang]],
+  ].filter(Boolean).slice(0, 4);
+  const keys = (cls) => `<ul class="keys ${cls}">${key.map(([i, k, v]) => `<li>${i}<span><b>${esc(v)}</b><small>${k}</small></span></li>`).join('')}</ul>`;
+  const state = l.status === 'sold' ? T('Satıldı', 'Продано') : l.status === 'rented' ? T('Kirayə verildi', 'Сдано') : l.status === 'expired' ? T('Elanın müddəti bitib', 'Срок объявления истёк') : '';
+  const near = [d.metro && [`${T('Metro', 'Метро')} ${d.metro[ctx.lang] ?? d.metro.az}`, d.metro.m], d.sea && [T('Dəniz', 'Море'), d.sea], d.road && [T('Əsas yol', 'Главная дорога'), d.road]].filter(Boolean);
+  const calc = l.deal === 'sale' && state === '' ? `<section class="panel"><h2>${T('İpoteka kalkulyatoru', 'Ипотечный калькулятор')}</h2>
+<form class="calc" data-form="mortgage" data-price="${l.price}">
+<label>${T('İlkin ödəniş, %', 'Первый взнос, %')}<input name="down" type="number" min="0" max="90" value="20"></label>
+<label>${T('Müddət, il', 'Срок, лет')}<input name="years" type="number" min="1" max="30" value="15"></label>
+<label>${T('İllik faiz, %', 'Ставка, % годовых')}<input name="rate" type="number" min="0" max="40" step="0.1" value="12"></label>
+<p>${T('Aylıq ödəniş', 'Платёж в месяц')}: <output>${num(mortgage(l.price, 20, 15, 12))} ₼</output></p></form>
+<p class="meta">${T('Təxmini hesablamadır, bank təklifi deyil. Faizi özünüz yazın.', 'Ориентировочный расчёт, не предложение банка. Ставку укажите сами.')}</p></section>` : '';
+  const sim = similar(l, ctx.data.listings);
+  const history = l.history?.length > 1 ? `<section class="panel"><h2>${T('Qiymət tarixçəsi', 'История цены')}</h2><table class="facts">${l.history.map((h) => `<tr><th>${date(h.at)}</th><td>${num(h.price)} ₼</td></tr>`).join('')}</table></section>` : '';
+  const fav = ctx.user?.fav?.includes(l.id);
+  const tour = l.video && MEDIA[poster(l.video)] ? `<section class="tour" aria-label="${T('Video tur', 'Видеотур')}">
+<div class="tour-phone">${phone(player(ctx, l.video, title))}</div>
+<div class="tour-info"><h2>${T('Video tur', 'Видеотур')}</h2><p class="tour-title">${esc(title)}</p>${keys('tour-keys')}
+<p class="price"><b>${money(ctx.lang, l.price, l.deal)}</b></p>
+${l.status === 'active' ? `<p class="tour-actions"><a class="btn primary" data-tap="call" data-id="${l.id}" href="tel:${l.poster.phone}">${icon.phone}${T('Zəng et', 'Позвонить')}</a><a class="btn wa" data-tap="wa" data-id="${l.id}" href="${waLink(ctx, l)}" target="_blank" rel="noopener">${icon.wa}WhatsApp</a></p>` : ''}</div></section>` : '';
+  const html = `${state ? `<p class="state-banner">${state}</p>` : ''}
+<div class="listing-page"><header class="listing-head"><div><h1>${esc(title)}</h1><p class="meta"><a href="${ctx.href(ctx.lang, 'rayon/' + l.district)}">${esc(district(l.district)[ctx.lang])}</a>${l.address ? ` · ${esc(l.address)}` : ''} · №${l.id}</p><p class="badges">${sample(ctx, l)}${l.checked ? checkedBadge(ctx) : ''}</p></div>
+<p class="actions"><button type="button" class="link" data-action="share" data-title="${esc(title)}">${icon.share}${T('Paylaş', 'Поделиться')}</button>
+<button type="button" class="link save${fav ? ' on' : ''}" data-action="fav" data-id="${l.id}" aria-pressed="${!!fav}">${icon.heart}${fav ? T('Seçilib', 'В избранном') : T('Yadda saxla', 'Сохранить')}</button>
+<label class="link"><input type="checkbox" data-action="compare" data-id="${l.id}"${ctx.user?.cmp?.includes(l.id) ? ' checked' : ''}> ${T('Müqayisə', 'Сравнить')}</label>
+<button type="button" class="link" data-action="video" data-id="${l.id}" hidden>${T('Video hazırla', 'Сделать видео')}</button></p></header>
+${gallery(ctx, l.photos, title)}
+<div class="listing"><div class="listing-main">
+${keys('')}
+${tour ? '' : `<section class="panel"><h2>${T('Təsvir', 'Описание')}</h2><p>${esc(pick(ctx.lang, l.desc) ?? l.text ?? '')}</p></section>`}
+${tour}
+${tour ? `<section class="panel"><h2>${T('Təsvir', 'Описание')}</h2><p>${esc(pick(ctx.lang, l.desc) ?? l.text ?? '')}</p></section>` : ''}
+<section class="panel"><h2>${T('Məlumat', 'Характеристики')}</h2><table class="facts two">${facts.map(([k, v]) => `<tr><th>${k}</th><td>${esc(v)}</td></tr>`).join('')}</table></section>
+${cx ? `<section class="panel"><h2>${T('Yaşayış kompleksi', 'Жилой комплекс')}</h2><a href="${ctx.href(ctx.lang, 'kompleks/' + cx.id)}">${esc(cx.name)}</a></section>` : ''}
+<section class="panel"><h2>${T('Yerləşmə', 'Расположение')}</h2>${l.place ? `<p>${esc(pick(ctx.lang, l.place).replace(/\.$/, ''))}. ${T('Xəritədəki nöqtə təxminidir.', 'Точка на карте приблизительная.')}</p>` : ''}${mapBox(points(ctx, [l]), l.land?.boundary ? `data-boundary='${JSON.stringify(l.land.boundary)}'` : '')}
+${near.length ? `<ul class="near">${near.map(([k, m]) => `<li><span>${esc(k)}</span><b>≈ ${metres(m)}</b></li>`).join('')}</ul><p class="meta">${T('Məsafələr xəritədən düz xətt üzrə hesablanıb.', 'Расстояния по прямой, рассчитаны по карте.')}</p>` : ''}</section>
+${history}${calc}
+<p class="safety">${T('Evi görmədən beh göndərməyin.', 'Не отправляйте задаток, не увидев жильё.')}</p>
+<p><button type="button" class="link" data-action="report" data-id="${l.id}">${T('Şikayət et', 'Пожаловаться')}</button></p>
+</div>${contactBox(ctx, l)}</div></div>
+${sim.length ? `<section class="block"><h2>${T('Oxşar elanlar', 'Похожие объявления')}</h2>${grid(ctx, sim)}</section>` : ''}`;
+  return { title: `${title} — ${money(ctx.lang, l.price, l.deal)} | Unvanim.az`, desc: `${title}. ${money(ctx.lang, l.price, l.deal)}. №${l.id}`, html, listing: l };
+}
+
+function complexes(ctx) {
+  const T = tr(ctx.lang), q = ctx.query, found = filterComplexes(ctx.data.complexes, q);
+  const sel = (name, text, inner) => `<label><span>${text}</span><select name="${name}">${inner}</select></label>`;
+  const uniq = (k) => [...new Set(ctx.data.complexes.map((c) => c[k]).filter(Boolean))].sort();
+  const title = T('Yeni tikililər: yaşayış kompleksləri', 'Новостройки: жилые комплексы');
+  const html = `${crumbs(ctx, [T('Yeni tikililər', 'Новостройки')])}${head(title, T('Kompleks, qiymət, təhvil tarixi. Hazırda hamısı nümunədir.', 'Комплексы, цены, сроки сдачи. Сейчас все данные демонстрационные.'))}
+<form class="filters${ctx.filtersOpen ? ' open' : ''}" data-form="search" action="${ctx.href(ctx.lang, 'yeni-tikililer')}" method="get"><div class="filter-grid">
+${sel('district', T('Rayon', 'Район'), districtOptions(ctx, q.district))}
+${sel('metro', T('Metro', 'Метро'), opt('', T('Fərq etməz', 'Любое'), q.metro) + uniq('metro').map((m) => opt(m, m, q.metro)).join(''))}
+${sel('price', T('m² qiyməti, ən çox', 'Цена за м², до'), opt('', T('Fərq etməz', 'Любая'), q.price) + [1600, 2000, 2500, 3000].map((v) => opt(v, `${num(v)} ₼`, q.price)).join(''))}
+${sel('year', T('Təhvil ili', 'Год сдачи'), opt('', T('Fərq etməz', 'Любой'), q.year) + [...new Set(uniq('handover').map((h) => h.slice(0, 4)))].map((v) => opt(v, v, q.year)).join(''))}
+${sel('status', T('Status', 'Статус'), options(ctx, COMPLEX_STATUS, q.status, T('Fərq etməz', 'Любой')))}
+<div class="filter-actions"><button class="btn primary">${T('Göstər', 'Показать')}</button><a class="btn" href="${ctx.href(ctx.lang, 'yeni-tikililer')}">${T('Sıfırla', 'Сбросить')}</a></div></div></form>
+<p><strong data-count="${found.length}">${found.length}</strong> ${T('kompleks', 'комплексов')}</p>
+${found.length ? `<div class="grid three">${found.map((c) => complexCard(ctx, c)).join('')}</div>${mapBox(complexPoints(ctx, found))}` : empty(ctx, T('Uyğun kompleks yoxdur.', 'Подходящих комплексов нет.'), 'yeni-tikililer')}`;
+  return { title: `${title} — Unvanim.az`, desc: title, html, noindexVariant: Object.keys(q).length > 0 };
+}
+
+const callButtons = (ctx, name, phone, demo) => {
+  const T = tr(ctx.lang);
+  if (!phone) return '';
+  return `<div class="contact-actions"><a class="btn wa" href="https://wa.me/${phone.slice(1)}?text=${encodeURIComponent((demo ? T('(Nümunə) ', '(Демо) ') : '') + T('Salam! ', 'Здравствуйте! ') + name)}" target="_blank" rel="noopener">${icon.wa} WhatsApp</a><a class="btn primary" href="tel:${phone}">${icon.phone} ${T('Zəng et', 'Позвонить')}</a></div>${demo ? `<p class="meta">${T('Nümunə nömrə: zəng getmir.', 'Демо-номер: звонок не пройдёт.')}</p>` : ''}`;
+};
+
+function complex(ctx, id) {
+  const T = tr(ctx.lang), c = ctx.data.complexes.find((x) => x.id === id);
+  if (!c) return notFound(ctx);
+  const dev = ctx.data.developers.find((x) => x.id === c.developer), list = active(ctx).filter((l) => l.complex === c.id);
+  const facts = [[T('İnşaatçı', 'Застройщик'), `<a href="${ctx.href(ctx.lang, 'insaatcilar/' + dev.id)}">${esc(dev.name)}</a>`], [T('m² qiyməti', 'Цена за м²'), `${T('', 'от ')}${num(c.priceFrom)} ₼${T('-dan', '')}`], [T('Təhvil', 'Сдача'), c.handover.split('-').reverse().join('.')], [T('Status', 'Статус'), label(ctx.lang, COMPLEX_STATUS, c.status)], [T('Bina / mərtəbə', 'Корпуса / этажи'), `${c.buildings} / ${c.floors}`]];
+  const html = `${crumbs(ctx, [T('Yeni tikililər', 'Новостройки'), 'yeni-tikililer'], [c.name])}
+${gallery(ctx, c.photos, c.name)}
+${head(c.name, `${district(c.district)[ctx.lang]}${c.metro ? ` · m. ${esc(c.metro)}` : ''}`)}
+<p class="badges">${sample(ctx, c)}</p>
+<div class="listing"><div class="listing-main">
+<section class="panel"><table class="facts">${facts.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table><p>${esc(pick(ctx.lang, c.about))}</p></section>
+<section class="panel"><h2>${T('Planlar', 'Планировки')}</h2><table class="facts"><tr><th>${T('Otaq', 'Комнаты')}</th><th>${T('Sahə', 'Площадь')}</th><th>${T('Qiymət, təxminən', 'Цена, примерно')}</th></tr>${c.layouts.map((p) => `<tr><td>${p.rooms}</td><td>${p.min}–${p.max} m²</td><td>${T('', 'от ')}${num(p.min * c.priceFrom)} ₼${T('-dan', '')}</td></tr>`).join('')}</table></section>
+<section class="panel"><h2>${T('Yerləşmə', 'Расположение')}</h2>${mapBox(complexPoints(ctx, [c]))}</section>
+</div><aside class="contact"><p class="price">${num(c.priceFrom)} ₼/m²</p><p><strong>${esc(dev.name)}</strong></p>${callButtons(ctx, c.name, c.phone, c.demo)}</aside></div>
+<section class="block"><h2>${T('Bu kompleksdəki elanlar', 'Объявления в этом комплексе')}</h2>${list.length ? grid(ctx, list) : empty(ctx, T('Hələ elan yoxdur.', 'Объявлений пока нет.'))}</section>`;
+  return { title: `${c.name} — Unvanim.az`, desc: pick(ctx.lang, c.about), html };
+}
+
+function developer(ctx, id) {
+  const T = tr(ctx.lang), dev = ctx.data.developers.find((x) => x.id === id);
+  if (!dev) return notFound(ctx);
+  const list = ctx.data.complexes.filter((c) => c.developer === id);
+  const html = `${crumbs(ctx, [T('Yeni tikililər', 'Новостройки'), 'yeni-tikililer'], [dev.name])}${head(dev.name, esc(pick(ctx.lang, dev.about)))}<p class="badges">${sample(ctx, { demo: true })}</p>
+<div class="grid three">${list.map((c) => complexCard(ctx, c)).join('')}</div>${callButtons(ctx, dev.name, dev.phone, dev.demo)}`;
+  return { title: `${dev.name} — Unvanim.az`, desc: pick(ctx.lang, dev.about), html };
+}
+
+function agencies(ctx) {
+  const T = tr(ctx.lang);
+  return { title: T('Agentliklər — Unvanim.az', 'Агентства — Unvanim.az'), desc: T('Əmlak agentlikləri və onların elanları.', 'Агентства недвижимости и их объявления.'), html: `${crumbs(ctx, [T('Agentliklər', 'Агентства')])}${head(T('Agentliklər', 'Агентства'), T('«Yoxlanılıb» nişanı yalnız admin yoxlamasından sonra verilir.', 'Значок «Проверено» даётся только после проверки администратором.') + (ctx.data.agencies.some((a) => a.demo) ? ' ' + T('«Nümunə» yazılanlar uydurmadır.', 'Всё с пометкой «Пример» вымышлено.') : ''))}<div class="agencies">${ctx.data.agencies.map((a) => agencyCard(ctx, a)).join('')}</div>` };
+}
+
+function agency(ctx, id) {
+  const T = tr(ctx.lang), a = ctx.data.agencies.find((x) => x.id === id);
+  if (!a) return notFound(ctx);
+  const list = sortListings(active(ctx).filter((l) => l.agency === id));
+  const html = `${crumbs(ctx, [T('Agentliklər', 'Агентства'), 'agentlikler'], [a.name])}
+<div class="agency-head"><span class="logo big" aria-hidden="true">${esc((a.name.split('"')[1] || a.name).slice(0, 1))}</span><div>${head(a.name, esc(pick(ctx.lang, a.about)))}<p class="badges">${sample(ctx, a)}${a.verified ? `<span class="tag checked">✓ ${a.demo ? T('Yoxlanılıb (nümunə)', 'Проверено (пример)') : T('Yoxlanılıb', 'Проверено')}</span>` : ''}</p></div></div>
+<div class="listing"><div class="listing-main"><section class="panel"><h2>${T('Agentlər', 'Агенты')}</h2><ul class="near">${(a.agents ?? []).map((n) => `<li><span>${esc(n)}</span></li>`).join('')}</ul></section></div>
+<aside class="contact"><p>${esc(pick(ctx.lang, a.address))}</p>${callButtons(ctx, a.name, a.phone, a.demo)}</aside></div>
+<section class="block"><h2>${T('Elanlar', 'Объявления')} (${list.length})</h2>${list.length ? grid(ctx, list) : empty(ctx, T('Hələ elan yoxdur.', 'Объявлений пока нет.'))}</section>`;
+  return { title: `${a.name} — Unvanim.az`, desc: pick(ctx.lang, a.about), html };
+}
+
+function districtPage(ctx, slug) {
+  const T = tr(ctx.lang), d = district(slug);
+  if (!d) return notFound(ctx);
+  const list = sortListings(active(ctx).filter((l) => l.district === slug)), cxs = ctx.data.complexes.filter((c) => c.district === slug);
+  const title = T(`${d.az} rayonunda satılan və kirayə əmlak`, `Недвижимость в районе ${d.ru}: продажа и аренда`);
+  const html = `${crumbs(ctx, [d[ctx.lang]])}${head(title, `${list.length} ${T('elan', 'объявл.')}`)}
+<div class="chips links">${[['sale', T('Satış', 'Продажа')], ['kiraye', T('Kirayə', 'Аренда')]].map(([v, t]) => `<a href="${ctx.href(ctx.lang, 'elanlar', { district: slug, deal: v })}">${t}</a>`).join('')}${['menzil', 'ev', 'torpaq'].map((k) => `<a href="${ctx.href(ctx.lang, 'elanlar', { district: slug, type: k })}">${typeName(ctx.lang, k, true)}</a>`).join('')}</div>
+${list.length ? grid(ctx, list) + mapBox(points(ctx, list)) : empty(ctx, T('Bu rayonda hələ elan yoxdur.', 'В этом районе пока нет объявлений.'))}
+${cxs.length ? `<section class="block"><h2>${T('Yaşayış kompleksləri', 'Жилые комплексы')}</h2><div class="grid three">${cxs.map((c) => complexCard(ctx, c)).join('')}</div></section>` : ''}`;
+  return { title: `${title} — Unvanim.az`, desc: `${title}. Unvanim.az`, html };
+}
+
+function favorites(ctx) {
+  const T = tr(ctx.lang), list = ctx.data.listings.filter((l) => ctx.user?.fav?.includes(l.id)), saved = ctx.user?.searches ?? [];
+  const html = `${head(T('Seçilmişlər', 'Избранное'), T('Yalnız bu cihazda saxlanılır.', 'Хранится только на этом устройстве.'))}
+${list.length ? grid(ctx, list) : empty(ctx, T('Hələ heç nə seçməmisiniz. Elandakı ürəyə toxunun.', 'Пока пусто. Нажмите на сердечко в объявлении.'))}
+<section class="block"><h2>${T('Yadda saxlanmış axtarışlar', 'Сохранённые поиски')}</h2>${saved.length ? `<ul class="near">${saved.map((s, i) => `<li><a href="${ctx.href(ctx.lang, 'elanlar', s)}">${esc(Object.entries(s).map(([k, v]) => `${k}: ${v}`).join(', ') || T('Bütün elanlar', 'Все объявления'))}</a><button type="button" class="link" data-action="drop-search" data-i="${i}">${T('Sil', 'Удалить')}</button></li>`).join('')}</ul>` : `<p class="meta">${T('Axtarış səhifəsində «Axtarışı yadda saxla» düyməsini basın.', 'Нажмите «Сохранить поиск» на странице поиска.')}</p>`}</section>`;
+  return { title: T('Seçilmişlər — Unvanim.az', 'Избранное — Unvanim.az'), desc: '', html, private: true };
+}
+
+function compare(ctx) {
+  const T = tr(ctx.lang), ids = (ctx.query.ids ? ctx.query.ids.split(',').map(Number) : ctx.user?.cmp ?? []).slice(0, 3);
+  const list = ids.map((i) => ctx.data.listings.find((l) => l.id === i)).filter(Boolean);
+  const row = (name, fn) => `<tr><th>${name}</th>${list.map((l) => `<td>${fn(l)}</td>`).join('')}</tr>`;
+  const html = `${head(T('Müqayisə', 'Сравнение'), T('Ən çoxu 3 elan.', 'Не более 3 объявлений.'))}
+${list.length ? `<div class="scroll-x"><table class="compare"><tr><th></th>${list.map((l) => `<td>${photo(ctx, l.photos?.[0], listingTitle(ctx.lang, l))}<a href="${ctx.href(ctx.lang, listingPath(l))}">${esc(listingTitle(ctx.lang, l))}</a><button type="button" class="link" data-action="compare-remove" data-id="${l.id}">${T('Çıxar', 'Убрать')}</button></td>`).join('')}</tr>
+${row(T('Qiymət', 'Цена'), (l) => money(ctx.lang, l.price, l.deal))}${row(T('m² / sot', 'За м² / сотку'), (l) => (unitPrice(l) ? `${num(unitPrice(l))} ₼` : '—'))}${row(T('Sahə', 'Площадь'), (l) => sizeText(ctx.lang, l))}${row(T('Mərtəbə', 'Этаж'), (l) => (l.floor ? `${l.floor}/${l.floors}` : '—'))}${row(T('Sənəd', 'Документ'), (l) => l.doc ? label(ctx.lang, DOCS, l.doc) : '—')}</table></div>` : empty(ctx, T('Elanlarda «Müqayisə» seçin.', 'Отметьте «Сравнить» в объявлениях.'))}`;
+  return { title: T('Müqayisə — Unvanim.az', 'Сравнение — Unvanim.az'), desc: '', html, private: true };
+}
+
+function text(ctx, key) {
+  const T = tr(ctx.lang);
+  const pages = {
+    qaydalar: [T('Qaydalar', 'Правила'), [
+      T('Elan yerləşdirmək pulsuzdur. Ödənişli paket, VIP və reklam banneri yoxdur.', 'Размещение бесплатно. Платных пакетов, VIP и рекламных баннеров нет.'),
+      T('Yalnız özünüzə aid və ya sahibinin razılığı olan əmlakı yerləşdirin.', 'Размещайте только своё имущество или с согласия собственника.'),
+      T('Hər əmlak üçün bir elan. Başqasının şəklini və mətnini istifadə etməyin.', 'Один объект — одно объявление. Не используйте чужие фото и тексты.'),
+      T('Bot sahələri, telefonu, qiyməti və təkrarları yoxlayır. Şübhəli elan adminə gedir.', 'Бот проверяет поля, телефон, цену и повторы. Сомнительное объявление уходит администратору.'),
+      T('Elan 30 gündən sonra arxivə düşür, yeniləməsəniz.', 'Через 30 дней объявление уходит в архив, если его не продлить.'),
+      T('«Yoxlanıb» nişanı yalnız avtomatik yoxlamanı bildirir. Mülkiyyət və sənədlər yoxlanılmır.', 'Значок «Проверено» означает только автоматическую проверку. Право собственности и документы не проверяются.'),
+    ]],
+    mexfilik: [T('Məxfilik', 'Конфиденциальность'), [
+      T('Elanda yazdığınız ad və telefon hamıya görünür: alıcı sizinlə əlaqə saxlaya bilsin.', 'Имя и телефон из объявления видны всем, чтобы покупатель мог связаться с вами.'),
+      ctx.api ? T('Hesab, elan və şəkillər serverdə saxlanılır. Seçilmişlər və qaralama yalnız sizin cihazınızda qalır. Statistikada ziyarətçinin kimliyi yazılmır, yalnız say.', 'Аккаунт, объявление и фото хранятся на сервере. Избранное и черновик остаются на вашем устройстве. В статистике нет данных о посетителе, только счётчики.') : T('Bu sınaq versiyasında yazdığınız elan, seçilmişlər və qaralama yalnız sizin cihazınızda qalır, serverə göndərilmir.', 'В этой тестовой версии объявление, избранное и черновик остаются только на вашем устройстве и на сервер не отправляются.'),
+      T('Xəritə OpenStreetMap serverindən yüklənir, ona görə həmin xidmət IP ünvanınızı görür.', 'Карта загружается с серверов OpenStreetMap, поэтому этот сервис видит ваш IP-адрес.'),
+      T('Reklam izləyiciləri yoxdur.', 'Рекламных трекеров нет.'),
+    ]],
+    elaqe: [T('Əlaqə', 'Контакты'), [
+      `WhatsApp / ${T('zəng', 'звонок')}: <a href="tel:${OWN_PHONE}">+994 55 261 18 17</a>`,
+      T('Bu nömrə yalnız Unvanim.az-a aiddir. Başqa elanlarda elan sahibinin nömrəsinə yazın.', 'Это номер только Unvanim.az. По другим объявлениям пишите на номер автора.'),
+    ]],
+  };
+  const [title, lines] = pages[key];
+  return { title: `${title} — Unvanim.az`, desc: title, html: `${crumbs(ctx, [title])}${head(title)}<div class="prose">${lines.map((p) => `<p>${p}</p>`).join('')}</div>` };
+}
+
+function localOnly(ctx, title) {
+  const T = tr(ctx.lang);
+  return { title: `${title} — Unvanim.az`, desc: '', private: true, html: `${head(title)}<div class="prose"><p>${T('Bu test linkində hesab, server və admin paneli yoxdur: onlar hələlik yalnız lokal versiyada işləyəcək.', 'На тестовой ссылке нет аккаунтов, сервера и админ-панели: пока они будут работать только в локальной версии.')}</p><p>${T('Elan vermə və bot yoxlamasını hesabsız sınaya bilərsiniz.', 'Подачу объявления и проверку ботом можно попробовать без аккаунта.')}</p><p><a class="btn primary" href="${ctx.href(ctx.lang, 'elan-ver')}">+ ${T('Pulsuz elan ver', 'Подать бесплатно')}</a> <a class="btn" href="${ctx.href(ctx.lang, 'kabinet')}">${T('Mənim elanlarım', 'Мои объявления')}</a></p></div>` };
+}
+
+export function notFound(ctx) {
+  const T = tr(ctx.lang);
+  return { title: T('Səhifə tapılmadı', 'Страница не найдена'), desc: '', status: 404, private: true, html: `${head(T('Səhifə tapılmadı', 'Страница не найдена'))}${empty(ctx, T('Belə səhifə yoxdur və ya silinib.', 'Такой страницы нет или она удалена.'))}` };
+}
+
+export function render(ctx) {
+  const [a = '', b = ''] = ctx.path.split('/');
+  const id = b.split('-')[0];
+  const routes = {
+    '': () => home(ctx), elanlar: () => search(ctx), xerite: () => search(ctx, true), elan: () => listing(ctx, id),
+    'yeni-tikililer': () => complexes(ctx), kompleks: () => complex(ctx, b), insaatcilar: () => developer(ctx, b),
+    agentlikler: () => agencies(ctx), agentlik: () => agency(ctx, b), rayon: () => districtPage(ctx, b),
+    secilmisler: () => favorites(ctx), muqayise: () => compare(ctx), qaydalar: () => text(ctx, a), mexfilik: () => text(ctx, a), elaqe: () => text(ctx, a),
+    'daxil-ol': () => localOnly(ctx, tr(ctx.lang)('Daxil ol', 'Войти')),
+  };
+  return (ctx.routes?.[a] ?? routes[a] ?? (() => notFound(ctx)))(b);
+}
+
+
+const PRICES = { sale: [[0, 100000], [100000, 200000], [200000, 400000], [400000, '']], rent: [[0, 700], [700, 1200], [1200, 2500], [2500, '']] };
+// The search pill: three segments, each with its own popover.
+function searchPill(ctx) {
+  const T = tr(ctx.lang), q = ctx.query;
+  const metros = [...new Set(ctx.data.listings.map((l) => l.metro).filter(Boolean))].sort();
+  const used = DISTRICTS.filter((d) => ctx.data.listings.some((l) => l.district === d.slug));
+  const radio = (name, v, text, cur, cls = '') => `<label class="${cls}"><input type="radio" name="${name}" value="${esc(v)}"${String(cur ?? '') === String(v) ? ' checked' : ''}><span>${text}</span></label>`;
+  const rent = ['rent', 'daily', 'kiraye'].includes(q.deal);
+  const where = q.metro || district(q.district)?.[ctx.lang] || T('Rayon, metro', 'Район, метро');
+  const kind = q.type ? typeName(ctx.lang, q.type) : T('Hamısı', 'Все');
+  const price = q.min || q.max ? `${num(+q.min || 0)} – ${q.max ? num(+q.max) : '∞'} ₼` : T('İstənilən', 'Любая');
+  const seg = (k, name, value) => `<button type="button" class="seg" data-action="seg" data-seg="${k}" aria-expanded="false"><b>${name}</b><span data-value="${k}">${esc(value)}</span></button>`;
+  return `<form class="pill pill-form" data-form="search" action="${ctx.href(ctx.lang, 'elanlar')}" method="get" role="search">
+<button type="button" class="pill-small" data-action="pill-open"><b>${esc(where === T('Rayon, metro', 'Район, метро') ? T('İstənilən yer', 'Где угодно') : where)}</b><i></i><b>${q.type ? esc(kind) : T('Əmlak', 'Жильё')}</b><i></i><b>${q.min || q.max ? esc(price) : T('Qiymət', 'Цена')}</b><span class="go">${icon.search}</span></button>
+<div class="pill-big"><button type="button" class="pill-x round" data-action="pill-close" aria-label="${T('Bağla', 'Закрыть')}">✕</button>
+<input type="hidden" name="deal" value="${esc(q.deal ?? '')}">
+<div class="segs">${seg('where', T('Yer', 'Где'), where)}${seg('type', T('Əmlak növü', 'Тип жилья'), kind)}${seg('price', T('Qiymət', 'Цена'), price)}<button class="go" aria-label="${T('Axtar', 'Найти')}">${icon.search}<span>${T('Axtar', 'Найти')}</span></button></div>
+<div class="pop pop-where" data-pop="where" hidden><p>${T('Rayonlar', 'Районы')}</p><div class="opts">${radio('district', '', T('Hamısı', 'Все'), q.district)}${used.map((d) => radio('district', d.slug, d[ctx.lang], q.district)).join('')}</div>
+${metros.length ? `<p>${T('Metro', 'Метро')}</p><div class="opts">${radio('metro', '', T('Fərq etməz', 'Любое'), q.metro)}${metros.map((m) => radio('metro', m, m, q.metro)).join('')}</div>` : ''}</div>
+<div class="pop pop-type" data-pop="type" hidden><div class="tiles">${radio('type', '', `${icon.grid}${T('Hamısı', 'Все')}`, q.type)}${Object.keys(TYPES).map((k) => radio('type', k, `${TYPE_ICON[k]}${typeName(ctx.lang, k)}`, q.type)).join('')}</div></div>
+<div class="pop pop-price" data-pop="price" hidden><p>${T('Qiymət aralığı, ₼', 'Диапазон цены, ₼')}</p><div class="range"><input name="min" type="number" min="0" inputmode="numeric" placeholder="${T('min', 'от')}" aria-label="${T('Minimum qiymət', 'Цена от')}" value="${esc(q.min ?? '')}"><input name="max" type="number" min="0" inputmode="numeric" placeholder="${T('maks', 'до')}" aria-label="${T('Maksimum qiymət', 'Цена до')}" value="${esc(q.max ?? '')}"></div>
+<div class="opts">${PRICES[rent ? 'rent' : 'sale'].map(([a, b]) => `<button type="button" class="chip" data-action="range" data-min="${a || ''}" data-max="${b}">${b === '' ? `${num(a)}+` : `${num(a)} – ${num(b)}`} ₼</button>`).join('')}</div></div></div></form>`;
+}
+
+export function layout(ctx, main) {
+  const T = tr(ctx.lang), L = (p, q) => ctx.href(ctx.lang, p, q);
+  const other = ctx.lang === 'az' ? 'ru' : 'az';
+  const [first = ''] = ctx.path.split('/');
+  const deal = ctx.query.deal;
+  const tabs = [
+    [icon.sale, T('Alış', 'Купить'), L('elanlar', { deal: 'sale' }), deal === 'sale'],
+    [icon.rent, T('Kirayə', 'Снять'), L('elanlar', { deal: 'kiraye' }), ['rent', 'daily', 'kiraye'].includes(deal)],
+    [icon.build, T('Yeni tikililər', 'Новостройки'), L('yeni-tikililer'), ['yeni-tikililer', 'kompleks', 'insaatcilar'].includes(first)],
+    [icon.agency, T('Agentliklər', 'Агентства'), L('agentlikler'), ['agentlikler', 'agentlik'].includes(first)],
+  ];
+  const links = tabs.map(([i, t, u, on]) => `<a href="${u}"${on ? ' aria-current="page"' : ''}>${i}<span>${t}</span></a>`).join('');
+  const menu = [
+    [L('secilmisler'), `${T('Seçilmişlər', 'Избранное')}${ctx.user?.fav?.length ? ` (${ctx.user.fav.length})` : ''}`],
+    [L('muqayise'), `${T('Müqayisə', 'Сравнить')}${ctx.user?.cmp?.length ? ` (${ctx.user.cmp.length})` : ''}`],
+    [L('xerite'), T('Xəritə', 'Карта')],
+    [L(ctx.me ? 'kabinet' : 'daxil-ol'), ctx.me ? T('Kabinet', 'Кабинет') : T('Daxil ol', 'Войти')],
+    [L('kabinet'), T('Mənim elanlarım', 'Мои объявления')],
+    [L('elan-ver'), T('Pulsuz elan ver', 'Подать бесплатно')],
+  ].map(([u, t]) => `<a href="${u}">${t}</a>`).join('');
+  const langLink = `<a class="lang" href="${ctx.href(other, ctx.path, ctx.query)}" hreflang="${other}" lang="${other}" aria-label="${other === 'ru' ? 'Русский' : 'Azərbaycanca'}">${other.toUpperCase()}</a>`;
+  const brand = `<a class="brand" href="${L('')}">${LOGO}<span>Unvanim.az</span></a>`;
+  const tab = (u, i, t, on) => `<a href="${u}"${on ? ' aria-current="page"' : ''}>${i}<span>${t}</span></a>`;
+  return `<a class="skip" href="#main" data-action="skip">${T('Məzmuna keç', 'К содержимому')}</a>
+<header class="hdr ${first === '' ? 'home' : 'inner'} page-${first || 'home'}"><div class="hdr-row">${brand}
+<nav class="tabs-main" aria-label="${T('Əsas menyu', 'Главное меню')}">${links}</nav>
+<div class="hdr-tail"><a class="post" href="${L('elan-ver')}">${T('Pulsuz elan ver', 'Подать бесплатно')}</a>${langLink}
+<a class="round profile" href="${L(ctx.me ? 'kabinet' : 'daxil-ol')}" aria-label="${ctx.me ? T('Kabinet', 'Кабинет') : T('Daxil ol', 'Войти')}">${icon.user}</a>
+<details class="burger"><summary class="round" aria-label="${T('Menyu', 'Меню')}">${icon.menu}</summary><nav>${menu}</nav></details></div></div>
+${searchPill(ctx)}</header>
+<main id="main" tabindex="-1" class="m-${first || 'home'}">${main}</main>
+${ctx.user?.cmp?.length ? `<a class="compare-bar" href="${L('muqayise')}">${T('Müqayisə et', 'Сравнить')} (${ctx.user.cmp.length})</a>` : ''}
+<footer class="foot"><div>${brand}<p>${T('Pulsuz əmlak portalı.', 'Бесплатный портал недвижимости.')}</p></div>
+<nav>${tabs.map(([, t, u]) => `<a href="${u}">${t}</a>`).join('')}<a href="${L('xerite')}">${T('Xəritə', 'Карта')}</a></nav>
+<nav><a href="${L('elan-ver')}">${T('Elan ver', 'Подать объявление')}</a><a href="${L('kabinet')}">${T('Mənim elanlarım', 'Мои объявления')}</a><a href="${L('qaydalar')}">${T('Qaydalar', 'Правила')}</a><a href="${L('mexfilik')}">${T('Məxfilik', 'Конфиденциальность')}</a><a href="${L('elaqe')}">${T('Əlaqə', 'Контакты')}</a></nav>
+<p class="attr">${T('Sınaq versiyası: «Nümunə» yazılan elan, kompleks və agentliklər uydurmadır.', 'Тестовая версия: всё с пометкой «Пример» вымышлено.')} ${T('Xəritə', 'Карта')}: © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap contributors</a></p></footer>
+${first === 'elan' ? '' : `<nav class="tabbar" aria-label="${T('Alt menyu', 'Нижнее меню')}">${tab(L(''), icon.search, T('Axtar', 'Поиск'), first === '')}${tab(L('secilmisler'), icon.heart, T('Seçilmişlər', 'Избранное'), first === 'secilmisler')}${tab(L('elan-ver'), icon.plus, T('Elan ver', 'Подать'), first === 'elan-ver')}${tab(L(ctx.me ? 'kabinet' : 'daxil-ol'), icon.user, T('Profil', 'Профиль'), ['kabinet', 'daxil-ol'].includes(first))}</nav>`}`;
+}

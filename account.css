@@ -1,0 +1,20 @@
+/* Screens that exist only with the server. */
+.tabs{display:flex;gap:4px;overflow-x:auto;margin:0 0 22px;border-bottom:1px solid var(--line)}
+.tabs a{white-space:nowrap;padding:12px 14px;text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-1px}
+.tabs a[aria-current]{border-color:var(--sand);font-weight:500}.tabs b{background:var(--sand);color:#fff;border-radius:99px;padding:0 8px;font-size:.8rem}
+.post-form.narrow{max-width:560px}.post-form+.post-form,.chips+.post-form{margin-top:18px}
+.actions{display:flex;flex-wrap:wrap;gap:10px}
+.mine .thumb{width:112px;height:84px;border-radius:10px;overflow:hidden;flex:none;background:var(--paper-2)}.mine .thumb .ph,.mine .thumb img,.mine .thumb svg{width:100%;height:100%;object-fit:cover;display:block}
+.mine .grow{flex:1;min-width:200px;display:flex;flex-direction:column;align-items:flex-start;gap:4px;overflow-wrap:anywhere}
+.mine-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.reason{margin:4px 0;color:var(--sand-dark)}
+.stats{display:flex;flex-wrap:wrap;gap:16px;margin:4px 0;color:var(--soft);font-size:var(--t-s)}.stats b{color:var(--ink);font-size:1.15rem}
+.st-active{background:#dfeee4}.st-review{background:#eef3ff}.st-returned,.st-closed,.st-expired{background:#f6ddd3}
+.rep{width:100%;border-collapse:collapse}.rep th,.rep td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid var(--line)}
+.scroll-x{overflow-x:auto}
+dialog.modal{border:0;border-radius:16px;padding:28px;width:min(440px,calc(100vw - 28px));background:var(--card);color:var(--ink)}
+dialog.modal::backdrop{background:#0e2946cc}
+dialog.modal .x{float:right;border:0;background:none;font-size:1.4rem;cursor:pointer;min-width:44px;min-height:44px}
+dialog.modal video,dialog.modal .out img{display:block;width:100%;max-height:60vh;object-fit:contain;background:#05101d;border-radius:10px;margin-top:12px}
+dialog.modal textarea{width:100%}dialog.modal progress{width:100%}
+.post-form+h2{margin-top:32px}
