@@ -2,6 +2,7 @@
 import { esc, tr, pick, num, money, date, label, typeName, district, DISTRICTS, TYPES, DEALS, DOCS, REPAIRS, PURPOSES, UTIL, COMPLEX_STATUS, OWN_PHONE, metroName, listingTitle, listingPath, unitPrice, sizeText, isLand } from './core.js';
 import { filterListings, sortListings, similar, filterComplexes, distances, mortgage } from './logic.js';
 import { MEDIA } from './media.js';
+import { INFO, infoLinks, infoPage } from './info.js';
 
 export const icon = {
   heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-9-9c-1.2-2.9.6-6.5 4-6.5 2 0 3.6 1 5 3 1.4-2 3-3 5-3 3.4 0 5.2 3.6 4 6.5-2 4.6-9 9-9 9z"/></svg>',
@@ -461,32 +462,6 @@ ${row(T('Qiymət', 'Цена'), (l) => money(ctx.lang, l.price, l.deal))}${row(T
   return { title: T('Müqayisə — Ünvanim.az', 'Сравнение — Ünvanim.az'), desc: '', html, private: true };
 }
 
-function text(ctx, key) {
-  const T = tr(ctx.lang);
-  const pages = {
-    qaydalar: [T('Qaydalar', 'Правила'), [
-      T('Elan yerləşdirmək pulsuzdur. Ödənişli paket, VIP və reklam banneri yoxdur.', 'Размещение бесплатно. Платных пакетов, VIP и рекламных баннеров нет.'),
-      T('Yalnız özünüzə aid və ya sahibinin razılığı olan əmlakı yerləşdirin.', 'Размещайте только своё имущество или с согласия собственника.'),
-      T('Hər əmlak üçün bir elan. Başqasının şəklini və mətnini istifadə etməyin.', 'Один объект — одно объявление. Не используйте чужие фото и тексты.'),
-      T('Bot sahələri, telefonu, qiyməti və təkrarları yoxlayır. Şübhəli elan adminə gedir.', 'Бот проверяет поля, телефон, цену и повторы. Сомнительное объявление уходит администратору.'),
-      T('Elan 30 gündən sonra arxivə düşür, yeniləməsəniz.', 'Через 30 дней объявление уходит в архив, если его не продлить.'),
-      T('«Yoxlanıb» nişanı yalnız avtomatik yoxlamanı bildirir. Mülkiyyət və sənədlər yoxlanılmır.', 'Значок «Проверено» означает только автоматическую проверку. Право собственности и документы не проверяются.'),
-    ]],
-    mexfilik: [T('Məxfilik', 'Конфиденциальность'), [
-      T('Elanda yazdığınız ad və telefon hamıya görünür: alıcı sizinlə əlaqə saxlaya bilsin.', 'Имя и телефон из объявления видны всем, чтобы покупатель мог связаться с вами.'),
-      ctx.api ? T('Hesab, elan və şəkillər serverdə saxlanılır. Seçilmişlər və qaralama yalnız sizin cihazınızda qalır. Statistikada ziyarətçinin kimliyi yazılmır, yalnız say.', 'Аккаунт, объявление и фото хранятся на сервере. Избранное и черновик остаются на вашем устройстве. В статистике нет данных о посетителе, только счётчики.') : T('Bu sınaq versiyasında yazdığınız elan, seçilmişlər və qaralama yalnız sizin cihazınızda qalır, serverə göndərilmir.', 'В этой тестовой версии объявление, избранное и черновик остаются только на вашем устройстве и на сервер не отправляются.'),
-      T('Xəritə OpenStreetMap serverindən yüklənir, ona görə həmin xidmət IP ünvanınızı görür.', 'Карта загружается с серверов OpenStreetMap, поэтому этот сервис видит ваш IP-адрес.'),
-      T('Reklam izləyiciləri yoxdur.', 'Рекламных трекеров нет.'),
-    ]],
-    elaqe: [T('Əlaqə', 'Контакты'), [
-      `WhatsApp / ${T('zəng', 'звонок')}: <a href="tel:${OWN_PHONE}">+994 55 261 18 17</a>`,
-      T('Bu nömrə yalnız Ünvanim.az-a aiddir. Başqa elanlarda elan sahibinin nömrəsinə yazın.', 'Это номер только Ünvanim.az. По другим объявлениям пишите на номер автора.'),
-    ]],
-  };
-  const [title, lines] = pages[key];
-  return { title: `${title} — Ünvanim.az`, desc: title, html: `${crumbs(ctx, [title])}${head(title)}<div class="prose">${lines.map((p) => `<p>${p}</p>`).join('')}</div>` };
-}
-
 function localOnly(ctx, title) {
   const T = tr(ctx.lang);
   return { title: `${title} — Ünvanim.az`, desc: '', private: true, html: `${head(title)}${emptyBox(icon.user, T('Sınaq linkində hesab yoxdur. Elan vermə və bot yoxlamasını hesabsız sınaya bilərsiniz.', 'На тестовой ссылке нет аккаунтов. Подачу объявления и проверку ботом можно попробовать без входа.'), `<a class="btn primary" href="${ctx.href(ctx.lang, 'elan-ver')}">${icon.plus}${T('Pulsuz elan ver', 'Подать бесплатно')}</a><a class="btn" href="${ctx.href(ctx.lang, 'kabinet')}">${T('Mənim elanlarım', 'Мои объявления')}</a>`)}` };
@@ -510,7 +485,7 @@ export function render(ctx) {
     '': () => home(ctx), elanlar: () => search(ctx), xerite: () => search(ctx, true), elan: () => listing(ctx, id),
     'yeni-tikililer': () => complexes(ctx), kompleks: () => complex(ctx, b), insaatcilar: () => developer(ctx, b),
     agentlikler: () => agencies(ctx), agentlik: () => agency(ctx, b), rayon: () => districtPage(ctx, b),
-    secilmisler: () => favorites(ctx), muqayise: () => compare(ctx), qaydalar: () => text(ctx, a), mexfilik: () => text(ctx, a), elaqe: () => text(ctx, a),
+    secilmisler: () => favorites(ctx), muqayise: () => compare(ctx), ...Object.fromEntries(Object.keys(INFO).map((k) => [k, () => infoPage(ctx, k, { crumbs, head, icon })])),
     'daxil-ol': () => localOnly(ctx, tr(ctx.lang)('Daxil ol', 'Войти')),
   };
   return (ctx.routes?.[a] ?? routes[a] ?? (() => notFound(ctx)))(b);
@@ -560,7 +535,7 @@ export function layout(ctx, main) {
     [L(ctx.me ? 'kabinet' : 'daxil-ol'), ctx.me ? T('Kabinet', 'Кабинет') : T('Daxil ol', 'Войти')],
     [L('kabinet'), T('Mənim elanlarım', 'Мои объявления')],
     [L('elan-ver'), T('Pulsuz elan ver', 'Подать бесплатно')],
-  ].map(([u, t]) => `<a href="${u}">${t}</a>`).join('');
+  ].map(([u, t]) => `<a href="${u}">${t}</a>`).join('') + `<hr>${infoLinks(ctx, ['haqqimizda', 'suallar', 'tehlukesiz-alis', 'elaqe'])}`;
   const langLink = `<a class="lang" href="${ctx.href(other, ctx.path, ctx.query)}" hreflang="${other}" lang="${other}" aria-label="${other === 'ru' ? 'Русский' : 'Azərbaycanca'}">${other.toUpperCase()}</a>`;
   const brand = `<a class="brand" href="${L('')}">${LOGO}<span>Ünvanim.az</span></a>`;
   const tab = (u, i, t, on) => `<a href="${u}"${on ? ' aria-current="page"' : ''}>${i}<span>${t}</span></a>`;
@@ -572,10 +547,12 @@ export function layout(ctx, main) {
 <details class="burger"><summary class="round" aria-label="${T('Menyu', 'Меню')}">${icon.menu}</summary><nav>${menu}</nav></details></div></div>
 ${searchPill(ctx)}</header>
 <main id="main" tabindex="-1" class="m-${first || 'home'}">${main}</main>
+${['kabinet', 'daxil-ol'].includes(first) ? `<nav class="phone-info" aria-label="${T('Məlumat', 'Информация')}">${infoLinks(ctx)}</nav>` : ''}
 ${ctx.user?.cmp?.length ? `<a class="compare-bar" href="${L('muqayise')}">${T('Müqayisə et', 'Сравнить')} (${ctx.user.cmp.length})</a>` : ''}
 <footer class="foot"><div>${brand}<p>${T('Pulsuz əmlak portalı.', 'Бесплатный портал недвижимости.')}</p></div>
 <nav>${tabs.map(([, t, u]) => `<a href="${u}">${t}</a>`).join('')}<a href="${L('xerite')}">${T('Xəritə', 'Карта')}</a></nav>
-<nav><a href="${L('elan-ver')}">${T('Elan ver', 'Подать объявление')}</a><a href="${L('kabinet')}">${T('Mənim elanlarım', 'Мои объявления')}</a><a href="${L('qaydalar')}">${T('Qaydalar', 'Правила')}</a><a href="${L('mexfilik')}">${T('Məxfilik', 'Конфиденциальность')}</a><a href="${L('elaqe')}">${T('Əlaqə', 'Контакты')}</a></nav>
+<nav><a href="${L('elan-ver')}">${T('Elan ver', 'Подать объявление')}</a><a href="${L('kabinet')}">${T('Mənim elanlarım', 'Мои объявления')}</a>${infoLinks(ctx, ['agentlikler-ucun', 'qaydalar', 'tehlukesiz-alis'])}</nav>
+<nav>${infoLinks(ctx, ['haqqimizda', 'elaqe', 'suallar', 'sertler', 'mexfilik'])}</nav>
 <p class="attr">${T('Sınaq versiyası: «Nümunə» yazılan elan, kompleks və agentliklər uydurmadır.', 'Тестовая версия: всё с пометкой «Пример» вымышлено.')} ${T('Xəritə', 'Карта')}: © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap contributors</a></p></footer>
 ${['elan', 'kompleks'].includes(first) ? '' : `<nav class="tabbar" aria-label="${T('Alt menyu', 'Нижнее меню')}">${tab(L(''), icon.search, T('Axtar', 'Поиск'), first === '')}${tab(L('secilmisler'), icon.heart, T('Seçilmişlər', 'Избранное'), first === 'secilmisler')}${tab(L('elan-ver'), icon.plus, T('Elan ver', 'Подать'), first === 'elan-ver')}${tab(L(ctx.me ? 'kabinet' : 'daxil-ol'), icon.user, T('Profil', 'Профиль'), ['kabinet', 'daxil-ol'].includes(first))}</nav>`}`;
 }

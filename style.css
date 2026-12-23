@@ -335,7 +335,7 @@ main>form.filters{padding:8px 0 18px;border-bottom:1px solid var(--line)}
 @media(max-width:380px){.listing .contact-actions .btn span{display:none}}
 
 /* footer and phone tab bar */
-.foot{display:grid;grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr));gap:28px;background:#f5f7fa;border-top:1px solid var(--line);padding:40px var(--pad) 32px;font-size:.9rem}
+.foot{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,1fr));gap:28px;background:#f5f7fa;border-top:1px solid var(--line);padding:40px var(--pad) 32px;font-size:.9rem}
 .foot nav{display:flex;flex-direction:column;gap:2px}.foot nav a{color:var(--ink);text-decoration:none;padding:6px 0}.foot nav a:hover{text-decoration:underline}
 .foot p{color:var(--soft);margin:8px 0 0}
 .attr{grid-column:1/-1;font-size:.8rem;border-top:1px solid var(--line);padding-top:14px}.attr a{color:var(--soft)}
@@ -355,7 +355,23 @@ main>form.filters{padding:8px 0 18px;border-bottom:1px solid var(--line)}
 .scroll-x{overflow-x:auto}.compare{border-collapse:collapse;min-width:100%}
 .compare th,.compare td{border-bottom:1px solid var(--line);padding:14px 12px 14px 0;text-align:left;vertical-align:top;min-width:170px;font-weight:400}.compare th{min-width:90px;color:var(--soft)}.compare a{display:block;margin:8px 0}.compare .ph{border-radius:14px}
 .compare-bar{position:fixed;right:16px;bottom:88px;z-index:25;background:var(--blue);color:#fff;padding:12px 20px;border-radius:999px;text-decoration:none;box-shadow:0 10px 30px #0e294655}
-.prose{max-width:66ch;font-size:1.05rem}
+.prose{max-width:68ch;font-size:1.05rem}
+.info{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:clamp(32px,6vw,88px);align-items:start;max-width:1120px}
+.info .prose{line-height:1.65;min-width:0}.info .page-head{margin-bottom:28px}
+.info section{padding:26px 0;border-top:1px solid var(--line)}.info h2{font-size:1.3rem;margin:0 0 12px}
+.info :is(ul,ol){margin:0;padding-left:1.2em}.info li{margin:0 0 10px;padding-left:4px}.info li::marker{color:var(--blue)}.info section p{margin:0}.info section>*+p{margin-top:14px}
+.info .note{background:var(--foam);border-radius:14px;padding:14px 18px;margin:0 0 24px}
+.info-cta{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0 0}
+.info-nav{position:sticky;top:calc(var(--head) + 24px);display:flex;flex-direction:column;border:1px solid var(--line);border-radius:18px;padding:10px;font-size:.95rem}
+.info-nav a{padding:11px 14px;border-radius:10px;color:var(--ink);text-decoration:none}.info-nav a:hover{background:var(--paper-2)}.info-nav [aria-current]{background:var(--foam);color:var(--blue);font-weight:600}
+.faq details{border-top:1px solid var(--line)}.faq details:last-child{border-bottom:1px solid var(--line)}.faq summary{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:18px 0;cursor:pointer;list-style:none}.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"";flex:none;width:9px;height:9px;margin-right:6px;border:solid var(--ink);border-width:0 2px 2px 0;transform:rotate(45deg)}.faq [open] summary::after{transform:rotate(-135deg)}.faq h2{font-size:1.08rem;margin:0}.faq p{margin:0 0 20px}
+.reach{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:0 0 30px}.reach a{display:flex;align-items:center;gap:14px;border:1px solid var(--line);border-radius:16px;padding:16px;color:var(--soft);text-decoration:none;font-size:.9rem}.reach a:hover{border-color:var(--ink)}
+.reach svg{width:26px;height:26px;flex:none;color:var(--blue);fill:none;stroke:currentColor;stroke-width:1.8}.reach b{display:block;color:var(--ink);font-size:1.02rem}
+.burger hr{border:0;border-top:1px solid var(--line);margin:8px 0}
+.phone-info{display:none}
+@media(max-width:900px){.info{grid-template-columns:minmax(0,1fr)}.info-nav{position:static}}
+@media(max-width:640px){.phone-info{display:flex;flex-direction:column;padding:8px var(--pad) 32px}.phone-info a{padding:15px 0;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none}}
 .post{max-width:820px;margin:0 auto}.post .page-head h1{margin-bottom:4px}
 .progress{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;list-style:none;padding:0;margin:22px 0}
 .progress button{width:100%;border:0;border-top:4px solid var(--line);background:none;cursor:pointer;text-align:left;padding:10px 0;font:inherit;font-size:.875rem;color:var(--soft);overflow-wrap:anywhere;min-height:60px;vertical-align:top}
