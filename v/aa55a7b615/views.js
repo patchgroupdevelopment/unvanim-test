@@ -1,5 +1,6 @@
 // Page renderers. Pure string builders, so the browser and the Worker produce the same markup.
-import { esc, tr, pick, num, priceRange, dec, money, date, label, typeName, district, DISTRICTS, TYPES, DEALS, DOCS, REPAIRS, PURPOSES, UTIL, COMPLEX_STATUS, OWN_PHONE, metroName, townsOf, plainPlace, listingTitle, dealTitle, listingPath, unitPrice, sizeText, isLand } from './core.js';
+import { pageOf, esc, tr, pick, num, priceRange, dec, money, date, label, typeName, district, DISTRICTS, TYPES, DEALS, DOCS, REPAIRS, PURPOSES, UTIL, COMPLEX_STATUS, OWN_PHONE, metroName, townsOf, plainPlace, listingTitle, dealTitle, listingPath, unitPrice, sizeText, isLand } from './core.js';
+import { PAGE_PATH } from './profile-rules.js';
 import { HAS_BUILD } from './rules.js';
 import { filterListings, sortListings, similar, filterComplexes, distances, mortgage } from './logic.js';
 import { MEDIA } from './media.js';
@@ -160,6 +161,8 @@ export function card(ctx, l, carousel, wide, rank) {
   const photos = carousel ? (l.photos ?? []).slice(0, 6) : (l.photos ?? []).slice(0, 1);
   const pics = (photos.length ? photos : [null]).map((p, i) => `<a href="${u}"${i ? ' tabindex="-1" aria-hidden="true"' : ''}>${photo(ctx, p, i ? '' : title, !i && (rank === 0 ? true : rank === 1 && 'eager'), sizes, 20 / 19)}</a>`).join('');
   const second = [l.rooms ? `${l.rooms} ${T('otaq', 'комн.')}` : '', sizeText(ctx.lang, l), placeMore(ctx, l)].filter(Boolean).join(' · ');
+  const seller = l.page?.startsWith('makler:') && !ctx.path.startsWith('makler/') ? sellerPage(ctx, l) : null;
+  const by = seller ? `<a class="by" href="${ctx.href(ctx.lang, seller.path)}">${avatar(ctx, seller.x)}<span>${esc(seller.x.name)}</span></a>` : '';
   return `<article class="card" data-card="${l.id}">
 <div class="card-media"><div class="car">${pics}</div>
 ${photos.length > 1 ? `<button type="button" class="car-btn prev" data-action="car" data-d="-1" aria-label="${T('Əvvəlki şəkil', 'Предыдущее фото')}">${icon.left}</button><button type="button" class="car-btn next" data-action="car" data-d="1" aria-label="${T('Növbəti şəkil', 'Следующее фото')}">${icon.right}</button><span class="dots" aria-hidden="true">${photos.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('')}</span>` : ''}
@@ -167,25 +170,35 @@ ${badge ? `<span class="tags">${badge}</span>` : ''}${l.video ? `<span class="v-
 <button type="button" class="fav${fav ? ' on' : ''}" data-action="fav" data-id="${l.id}" aria-pressed="${!!fav}" aria-label="${T('Seçilmişlərə əlavə et', 'Добавить в избранное')}">${icon.heart}</button></div>
 <div class="card-body"><h3><a href="${u}">${esc(where(ctx, l))}</a></h3>
 <p class="meta">${esc(second)}</p>
-<p class="price"><b>${money(ctx.lang, l.price, l.deal)}</b>${l.priceOld > l.price ? ` <s>${num(l.priceOld)} ₼</s>` : ''}</p></div></article>`;
+<p class="price"><b>${money(ctx.lang, l.price, l.deal)}</b>${l.priceOld > l.price ? ` <s>${num(l.priceOld)} ₼</s>` : ''}</p>${by}</div></article>`;
 }
 export const grid = (ctx, list, carousel, wide, first) => `${first ? `<h2 class="sr">${tr(ctx.lang)('Elanlar', 'Объявления')}</h2>` : ''}<div class="grid${first ? ' first' : ''}">${list.map((l, i) => card(ctx, l, carousel, wide, first ? i : -1)).join('')}</div>`;
 
 export function waLink(ctx, l) {
   const T = tr(ctx.lang);
   const msg = `${l.demo ? T('(Nümunə elan) ', '(Демо-объявление) ') : ''}${T('Salam! Bu elanla maraqlanıram', 'Здравствуйте! Интересует объявление')}: №${l.id}, ${listingTitle(ctx.lang, l)}`;
-  return `https://wa.me/${l.poster.phone.replace('+', '')}?text=${encodeURIComponent(msg)}`;
+  const page = sellerPage(ctx, l)?.x, to = page?.whatsapp && page.phone === l.poster.phone ? page.whatsapp : l.poster.phone; // a page may have a separate WhatsApp number
+  return `https://wa.me/${to.replace('+', '')}?text=${encodeURIComponent(msg)}`;
 }
 
 // Sample complexes carry "(Nümunə)" in the name; the page shows it once, as a label.
 export const cname = (c) => c.name.replace(' (Nümunə)', '');
+// The page of whoever posted a listing: { kind, path, x } or null for a private person and for a hidden page.
+export function sellerPage(ctx, l) {
+  const [kind, id] = (pageOf(l) ?? '').split(':');
+  const x = id && { makler: ctx.data.maklers, agency: ctx.data.agencies, complex: ctx.data.complexes }[kind]?.find((p) => p.id === id);
+  return x ? { kind, path: `${PAGE_PATH[kind]}/${id}`, x } : null;
+}
+const sellerWord = (ctx, l) => tr(ctx.lang)(...({ makler: ['Makler', 'Риелтор'], complex: ['Yaşayış kompleksi', 'Жилой комплекс'], agency: ['Agentlik', 'Агентство'] }[(pageOf(l) ?? '').split(':')[0]] ?? ['Sahibindən', 'От собственника']));
+// A person's photo or a company's logo; the first letter when there is none.
+export const avatar = (ctx, x, cls = '') => { const p = x.photo ?? x.logo; return `<span class="logo${cls}${p == null ? '' : x.photo != null ? ' face' : ' own'}" aria-hidden="true">${p == null ? esc(initial(x.name)) : `<img src="${typeof p === 'number' ? src(ctx, p, 200) : esc(p)}" alt="" loading="lazy">`}</span>`; };
 export const initial = (name) => (name.split('"')[1] || name).trim().slice(0, 1).toUpperCase();
 const verified = (ctx, a) => (a.verified ? `<span class="tag checked">✓ ${a.demo ? tr(ctx.lang)('Yoxlanılıb (nümunə)', 'Проверено (пример)') : tr(ctx.lang)('Yoxlanılıb', 'Проверено')}</span>` : '');
 const elan = (ctx, n) => `${n} ${tr(ctx.lang)('elan', n % 10 === 1 && n % 100 !== 11 ? 'объявление' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'объявления' : 'объявлений')}`;
 
 export function complexCard(ctx, c, wide) {
   const T = tr(ctx.lang), u = ctx.href(ctx.lang, 'kompleks/' + c.id);
-  return `<article class="card complex"><div class="card-media"><div class="car"><a href="${u}">${photo(ctx, c.photos[0], c.name, false, wide ? WIDE : '(max-width:760px) 60vw, 265px', 20 / 19)}</a></div><span class="tags">${c.demo ? sample(ctx, c) : `<span class="tag">${label(ctx.lang, COMPLEX_STATUS, c.status)}</span>`}</span></div>
+  return `<article class="card complex"><div class="card-media"><div class="car"><a href="${u}">${photo(ctx, c.photos?.[0], c.name, false, wide ? WIDE : '(max-width:760px) 60vw, 265px', 20 / 19)}</a></div><span class="tags">${c.demo ? sample(ctx, c) : `<span class="tag">${label(ctx.lang, COMPLEX_STATUS, c.status)}</span>`}</span></div>
 <div class="card-body"><h3><a href="${u}">${esc(cname(c))}</a></h3><p class="meta">${district(c.district)[ctx.lang]}${c.metro ? ` · ${T('m.', 'м.')} ${esc(metroName(ctx.lang, c.metro))}` : ''} · ${label(ctx.lang, COMPLEX_STATUS, c.status)}</p>
 <p class="price">${T('', '<span>от</span> ')}<b>${num(c.priceFrom)} ₼/m²</b>${T(' <span>başlayaraq</span>', '')}</p></div></article>`;
 }
@@ -196,7 +209,7 @@ export function showCard(ctx, c) {
 }
 const agencyCard = (ctx, a) => {
   const T = tr(ctx.lang), count = active(ctx).filter((l) => l.agency === a.id).length;
-  return `<a class="agency" href="${ctx.href(ctx.lang, 'agentlik/' + a.id)}"><span class="logo" aria-hidden="true">${esc((a.name.split('"')[1] || a.name).slice(0, 1))}</span><strong>${esc(a.name)}</strong><span class="meta">${district(a.district)?.[ctx.lang] ?? ''} · ${count} ${T('elan', 'объявл.')}</span>${a.demo ? sample(ctx, a) : a.verified ? `<span class="tag checked">✓ ${T('Yoxlanılıb', 'Проверено')}</span>` : ''}</a>`;
+  return `<a class="agency" href="${ctx.href(ctx.lang, 'agentlik/' + a.id)}">${avatar(ctx, a)}<strong>${esc(a.name)}</strong><span class="meta">${district(a.district)?.[ctx.lang] ?? ''} · ${count} ${T('elan', 'объявл.')}</span>${a.demo ? sample(ctx, a) : a.verified ? `<span class="tag checked">✓ ${T('Yoxlanılıb', 'Проверено')}</span>` : ''}</a>`;
 };
 
 // A swipeable row. It only appears when it has enough to fill the screen. href is an address, or a filter as [path, query].
@@ -298,7 +311,7 @@ ${sel('purpose', T('Təyinat', 'Назначение'), options(ctx, PURPOSES, q
 ${sel('build', T('Tikili', 'Дом'), opt('', T('Fərq etməz', 'Любой'), q.build) + opt('new', T('Yeni tikili', 'Новостройка'), q.build) + opt('old', T('Köhnə tikili', 'Вторичный'), q.build), 'home')}
 ${sel('doc', T('Sənəd', 'Документ'), options(ctx, DOCS, q.doc, T('Fərq etməz', 'Любой')))}
 ${sel('repair', T('Təmir', 'Ремонт'), options(ctx, REPAIRS, q.repair, T('Fərq etməz', 'Любой')), 'home')}
-${sel('seller', T('Kimdən', 'От кого'), opt('', T('Fərq etməz', 'Любой'), q.seller) + opt('owner', T('Sahibindən', 'От собственника'), q.seller) + opt('agency', T('Agentlik', 'Агентство'), q.seller))}
+${sel('seller', T('Kimdən', 'От кого'), opt('', T('Fərq etməz', 'Любой'), q.seller) + opt('owner', T('Sahibindən', 'От собственника'), q.seller) + opt('makler', T('Makler', 'Риелтор'), q.seller) + opt('agency', T('Agentlik', 'Агентство'), q.seller) + opt('complex', T('Yaşayış kompleksi', 'Жилой комплекс'), q.seller))}
 <div class="checks">${chk('mortgage', T('İpoteka', 'Ипотека'))}${chk('video', T('Videolu', 'С видео'))}<span data-kind="land" class="utils"${land ? '' : ' hidden'}>${Object.keys(UTIL).map((k) => chk(k, label(ctx.lang, UTIL, k))).join('')}</span></div></div></div>
 <footer><a class="link" href="${ctx.href(ctx.lang, path)}">${T('Sıfırla', 'Сбросить')}</a><button class="btn primary"><span data-found>${foundText(ctx.lang, found.length)}</span></button></footer></form></dialog>`;
   const html = `<div class="chipbar"><div class="chips-scroll">${chips}</div><button type="button" class="chip filter-btn" data-action="filters">${icon.sliders}${T('Filtrlər', 'Фильтры')}${more ? ` <b>${more}</b>` : ''}</button></div>${dialog}
@@ -315,11 +328,11 @@ ${found.length ? grid(ctx, found, true, false, true) : empty(ctx, T('Bu filtrlə
 }
 
 function contactBox(ctx, l) {
-  const T = tr(ctx.lang), a = ctx.data.agencies.find((x) => x.id === l.agency), unit = unitPrice(l);
+  const T = tr(ctx.lang), by = l.own ? null : sellerPage(ctx, l), unit = unitPrice(l), href = by && ctx.href(ctx.lang, by.path);
+  const who = `${l.own ? `<span class="logo" aria-hidden="true">${LOGO}</span>` : avatar(ctx, by?.x ?? { name: l.poster.name })}<p><strong>${esc(l.poster.name)}</strong><span class="meta">${l.own ? T('Saytın öz elanı', 'Собственное объявление сайта') : sellerWord(ctx, l)}</span></p>`;
   return `<aside class="contact"><p class="price"><b>${money(ctx.lang, l.price, l.deal)}</b>${l.priceOld > l.price ? ` <s>${num(l.priceOld)} ₼</s>` : ''}</p>
 ${unit ? `<p class="meta">${num(unit)} ₼ / ${isLand(l) ? T('sot', 'сотка') : 'm²'}</p>` : ''}
-<div class="who"><span class="logo" aria-hidden="true">${l.own ? LOGO : esc(l.poster.name.slice(0, 1))}</span><p><strong>${esc(l.poster.name)}</strong><span class="meta">${l.own ? T('Saytın öz elanı', 'Собственное объявление сайта') : a ? T('Agentlik', 'Агентство') : T('Sahibindən', 'От собственника')}</span></p></div>
-${a ? `<a href="${ctx.href(ctx.lang, 'agentlik/' + a.id)}">${T('Agentliyin bütün elanları', 'Все объявления агентства')}</a>` : ''}
+${by ? `<a class="who" href="${href}">${who}</a><a href="${href}">${by.kind === 'complex' ? T('Kompleksin səhifəsi', 'Страница комплекса') : T('Bütün elanları', 'Все объявления')}</a>` : `<div class="who">${who}</div>`}
 ${l.status === 'active' ? `<div class="contact-actions"><span class="bar-price"><b>${money(ctx.lang, l.price, l.deal)}</b></span><a class="btn primary" data-tap="call" data-id="${l.id}" href="tel:${l.poster.phone}">${icon.phone}<span>${T('Zəng et', 'Позвонить')}</span></a><a class="btn wa" data-tap="wa" data-id="${l.id}" href="${waLink(ctx, l)}" target="_blank" rel="noopener">${icon.wa}<span>WhatsApp</span></a></div>
 <button type="button" class="btn" data-action="phone" data-id="${l.id}" data-phone="${esc(l.poster.phone)}">${T('Nömrəni göstər', 'Показать номер')}</button>
 ${l.demo ? `<p class="meta">${T('Nümunə nömrə: zəng getmir.', 'Демо-номер: звонок не пройдёт.')}</p>` : ''}` : ''}</aside>`;
@@ -430,25 +443,25 @@ ${found.length ? `<div class="result-map">${mapBox(complexPoints(ctx, found))}</
   return { title: `${title} | Unvanim.az`, desc: T(`Bakı və Abşeronda yeni tikililər: ${ctx.data.complexes.length} yaşayış kompleksi, m² qiyməti, təhvil tarixi və xəritə.`, `Новостройки Баку и Апшерона: ${ctx.data.complexes.length} жилых комплексов, цена за м², срок сдачи и карта.`), html, noindexVariant: Object.keys(q).length > 0 };
 }
 
-const callButtons = (ctx, name, phone, demo, price = '') => {
+const callButtons = (ctx, name, phone, demo, price = '', wa = phone) => {
   const T = tr(ctx.lang);
   if (!phone) return '';
-  return `<div class="contact-actions">${price ? `<b class="bar-price">${price}</b>` : ''}<a class="btn primary" href="tel:${phone}">${icon.phone}<span>${T('Zəng et', 'Позвонить')}</span></a><a class="btn wa" href="https://wa.me/${phone.slice(1)}?text=${encodeURIComponent((demo ? T('(Nümunə) ', '(Демо) ') : '') + T('Salam! ', 'Здравствуйте! ') + name)}" target="_blank" rel="noopener">${icon.wa}<span>WhatsApp</span></a></div>${demo ? `<p class="meta">${T('Nümunə nömrə: zəng getmir.', 'Демо-номер: звонок не пройдёт.')}</p>` : ''}`;
+  return `<div class="contact-actions">${price ? `<b class="bar-price">${price}</b>` : ''}<a class="btn primary" href="tel:${phone}">${icon.phone}<span>${T('Zəng et', 'Позвонить')}</span></a><a class="btn wa" href="https://wa.me/${(wa || phone).slice(1)}?text=${encodeURIComponent((demo ? T('(Nümunə) ', '(Демо) ') : '') + T('Salam! ', 'Здравствуйте! ') + name)}" target="_blank" rel="noopener">${icon.wa}<span>WhatsApp</span></a></div>${demo ? `<p class="meta">${T('Nümunə nömrə: zəng getmir.', 'Демо-номер: звонок не пройдёт.')}</p>` : ''}`;
 };
 
 // Agency and developer pages share one layout: who they are on the left, what they offer on the right.
-function profile(ctx, { name, kind, badges, stats, address, phone, demo, about, body }) {
-  return `<div class="firm"><aside class="pcard"><span class="logo big" aria-hidden="true">${esc(initial(name))}</span><h1>${esc(name)}</h1><p class="meta">${kind}</p>${badges ? `<p class="badges">${badges}</p>` : ''}
+export function profile(ctx, { x, name, kind, badges, stats, address, phone, demo, about, aboutTitle, extra = '', body }) {
+  return `<div class="firm"><aside class="pcard">${avatar(ctx, x, ' big')}<h1>${esc(name)}</h1><p class="meta">${kind}</p>${badges ? `<p class="badges">${badges}</p>` : ''}
 <dl>${stats.map(([v, k]) => `<div><dd>${v}</dd><dt>${k}</dt></div>`).join('')}</dl>
-${address ? `<p class="where">${icon.pin}<span>${esc(address)}</span></p>` : ''}${callButtons(ctx, name, phone, demo)}</aside>
-<div class="pmain">${about ? `<section class="panel"><h2>${tr(ctx.lang)('Haqqında', 'О компании')}</h2><p>${esc(about)}</p></section>` : ''}${body}</div></div>`;
+${address ? `<p class="where">${icon.pin}<span>${esc(address)}</span></p>` : ''}${extra}${callButtons(ctx, name, phone, demo, '', x.whatsapp)}</aside>
+<div class="pmain">${about ? `<section class="panel"><h2>${aboutTitle ?? tr(ctx.lang)('Haqqında', 'О компании')}</h2><p>${esc(about).replace(/\n/g, '<br>')}</p></section>` : ''}${body}</div></div>`;
 }
 
-function developer(ctx, id) {
+export function developer(ctx, id) {
   const T = tr(ctx.lang), dev = ctx.data.developers.find((x) => x.id === id);
   if (!dev) return notFound(ctx);
   const list = ctx.data.complexes.filter((c) => c.developer === id);
-  const html = profile(ctx, { name: dev.name, kind: T('İnşaat şirkəti', 'Строительная компания'), badges: sample(ctx, dev), stats: [[list.length, T('kompleks', 'комплексов')], [list.filter((c) => c.status === 'ready' || c.status === 'done').length, T('təhvil verilib', 'сдано')]], phone: dev.phone, demo: dev.demo, about: pick(ctx.lang, dev.about),
+  const html = profile(ctx, { x: dev, name: dev.name, kind: T('İnşaat şirkəti', 'Строительная компания'), badges: sample(ctx, dev), stats: [[list.length, T('kompleks', 'комплексов')], [list.filter((c) => c.status === 'ready' || c.status === 'done').length, T('təhvil verilib', 'сдано')]], phone: dev.phone, demo: dev.demo, about: pick(ctx.lang, dev.about),
     body: `<section class="panel"><h2>${T('Komplekslər', 'Комплексы')}</h2>${list.length ? `<div class="grid">${list.map((c) => complexCard(ctx, c, true)).join('')}</div>` : empty(ctx, T('Hələ kompleks yoxdur.', 'Комплексов пока нет.'), 'yeni-tikililer')}</section>${mapPanel(ctx, complexPoints(ctx, list))}` });
   return { title: `${dev.name} | Unvanim.az`, desc: clip(`${dev.name}. ${pick(ctx.lang, dev.about) ?? ''}`.trim(), 158, T('Qiymətlər, elanlar, telefon və xəritədə yer Unvanim.az-da.', 'Цены, объявления, телефон и место на карте на Unvanim.az.')), html, demo: !!dev.demo };
 }
@@ -458,20 +471,48 @@ function agencies(ctx) {
   const one = (a) => {
     const list = sortListings(active(ctx).filter((l) => l.agency === a.id)), pics = list.map((l) => l.photos?.[0]).filter((p) => p != null).slice(0, 3);
     return `<a class="acard" href="${ctx.href(ctx.lang, 'agentlik/' + a.id)}"><span class="acard-pics n${pics.length}">${pics.map((p) => photo(ctx, p, '', false, '(max-width:760px) 66vw, 300px')).join('')}</span>
-<span class="acard-top"><span class="logo" aria-hidden="true">${esc(initial(a.name))}</span><span><strong>${esc(a.name)}</strong><span class="meta">${district(a.district)?.[ctx.lang] ?? ''} · ${elan(ctx, list.length)}</span></span></span><span class="badges">${sample(ctx, a)}${verified(ctx, a)}</span></a>`;
+<span class="acard-top">${avatar(ctx, a)}<span><strong>${esc(a.name)}</strong><span class="meta">${district(a.district)?.[ctx.lang] ?? ''} · ${elan(ctx, list.length)}</span></span></span><span class="badges">${sample(ctx, a)}${verified(ctx, a)}</span></a>`;
   };
   return { title: T('Əmlak agentlikləri | Unvanim.az', 'Агентства недвижимости | Unvanim.az'), desc: T(`Bakıda əmlak agentlikləri: ${ctx.data.agencies.length} agentlik. Səhifələri, agentləri, elanları və telefonları.`, `Агентства недвижимости Баку: ${ctx.data.agencies.length}. Их страницы, агенты, объявления и телефоны.`), html: `${head(T('Agentliklər', 'Агентства'), T('«Yoxlanılıb» nişanı yalnız admin yoxlamasından sonra verilir.', 'Значок «Проверено» даётся только после проверки администратором.'))}
 ${ctx.data.agencies.length ? `<div class="acards">${ctx.data.agencies.map(one).join('')}</div>` : emptyBox(icon.agency, T('Hələ agentlik yoxdur.', 'Агентств пока нет.'))}
-<section class="join"><div><h2>${T('Agentliyiniz var?', 'У вас агентство?')}</h2><p>${T('Öz səhifəniz, agentləriniz və Excel-dən toplu elan yükləmə. Pulsuzdur.', 'Своя страница, ваши агенты и загрузка объявлений из Excel. Бесплатно.')}</p></div>${ctx.api ? goForm(ctx, 'daxil-ol', { new: 1, kind: 'agency' }, T('Agentliyi əlavə et', 'Добавить агентство'), 'btn primary') : `<a class="btn primary" href="https://wa.me/${OWN_PHONE.slice(1)}" target="_blank" rel="noopener">${T('Agentliyi əlavə et', 'Добавить агентство')}</a>`}</section>` };
+${joinBlock(ctx, 'agency', T('Agentliyiniz var?', 'У вас агентство?'), T('Öz səhifəniz, agentləriniz və Excel-dən toplu elan yükləmə. Pulsuzdur.', 'Своя страница, ваши агенты и загрузка объявлений из Excel. Бесплатно.'), T('Agentliyi əlavə et', 'Добавить агентство'))}` };
 }
 
-function agency(ctx, id) {
+// A realtor: who they are, then all their live listings.
+export function makler(ctx, id) {
+  const T = tr(ctx.lang), m = ctx.data.maklers.find((x) => x.id === id);
+  if (!m) return notFound(ctx);
+  const all = sortListings(active(ctx).filter((l) => l.page === 'makler:' + id)), sale = all.filter((l) => l.deal === 'sale'), rent = all.filter((l) => l.deal !== 'sale');
+  const deal = ['sale', 'kiraye'].includes(ctx.query.deal) ? ctx.query.deal : '', list = deal === 'sale' ? sale : deal ? rent : all;
+  const firm = m.agency && ctx.data.agencies.find((a) => a.id === m.agency), areas = (m.areas ?? []).map((a) => district(a)?.[ctx.lang]).filter(Boolean);
+  const chip = (v, t, n) => goForm(ctx, 'makler/' + id, v ? { deal: v } : {}, `${t} <span class="meta">${n}</span>`, `chip${deal === v ? ' on' : ''}`, ` aria-pressed="${deal === v}"`);
+  const html = `${crumbs(ctx, [T('Maklerlər', 'Риелторы'), 'maklerler'], [m.name])}${profile(ctx, { x: m, name: m.name, kind: T('Makler', 'Риелтор'), badges: sample(ctx, m) + verified(ctx, m), stats: [[sale.length, T('satış', 'продажа')], [rent.length, T('kirayə', 'аренда')]], address: areas.join(', '), phone: m.phone, demo: m.demo, about: pick(ctx.lang, m.about), aboutTitle: T('Haqqında', 'О риелторе'),
+    extra: firm ? `<a class="agency mini" href="${ctx.href(ctx.lang, 'agentlik/' + firm.id)}">${avatar(ctx, firm)}<strong>${esc(firm.name)}</strong><span class="meta">${T('Agentlik', 'Агентство')}</span></a>` : '',
+    body: `<section class="panel"><div class="block-head"><h2>${T('Elanlar', 'Объявления')}</h2>${sale.length && rent.length ? `<div class="chips">${chip('', T('Hamısı', 'Все'), all.length)}${chip('sale', T('Satış', 'Продажа'), sale.length)}${chip('kiraye', T('Kirayə', 'Аренда'), rent.length)}</div>` : ''}</div>${list.length ? grid(ctx, list, false, true) : empty(ctx, T('Hazırda aktiv elan yoxdur.', 'Сейчас нет активных объявлений.'))}</section>${mapPanel(ctx, points(ctx, list))}` })}`;
+  const own = all.some((l) => !l.demo);
+  return { title: `${m.name}: ${T('makler, elanları', 'риелтор, объявления')} | Unvanim.az`, desc: clip(`${m.name}, ${T('makler', 'риелтор')}${areas.length ? ` (${areas.join(', ')})` : ''}: ${elan(ctx, all.length)}. ${pick(ctx.lang, m.about) ?? ''}`.trim(), 158, T('Bütün elanları, telefon və WhatsApp Unvanim.az-da.', 'Все объявления, телефон и WhatsApp на Unvanim.az.')), html, items: list, demo: !!m.demo || !own, noindexVariant: !!deal };
+}
+
+const maklerCard = (ctx, m) => {
+  const T = tr(ctx.lang), n = active(ctx).filter((l) => l.page === 'makler:' + m.id).length, firm = m.agency && ctx.data.agencies.find((a) => a.id === m.agency);
+  return `<a class="agency person" href="${ctx.href(ctx.lang, 'makler/' + m.id)}">${avatar(ctx, m)}<strong>${esc(m.name)}</strong><span class="meta">${[elan(ctx, n), (m.areas ?? []).slice(0, 2).map((a) => district(a)?.[ctx.lang]).filter(Boolean).join(', '), firm ? esc(firm.name) : ''].filter(Boolean).join(' · ')}</span>${m.demo ? sample(ctx, m) : m.verified ? `<span class="tag checked">✓ ${T('Yoxlanılıb', 'Проверено')}</span>` : ''}</a>`;
+};
+const joinBlock = (ctx, kind, title, text, action) => `<section class="join"><div><h2>${title}</h2><p>${text}</p></div>${ctx.api ? goForm(ctx, 'daxil-ol', { new: 1, kind }, action, 'btn primary') : `<a class="btn primary" href="https://wa.me/${OWN_PHONE.slice(1)}" target="_blank" rel="noopener">${action}</a>`}</section>`;
+function maklers(ctx) {
+  const T = tr(ctx.lang), list = ctx.data.maklers, own = list.some((m) => !m.demo && active(ctx).some((l) => !l.demo && l.page === 'makler:' + m.id));
+  return { title: T('Maklerlər | Unvanim.az', 'Риелторы | Unvanim.az'), desc: T('Bakı və Abşeronda maklerlər: hər birinin öz səhifəsi, bütün aktiv elanları, telefonu və WhatsApp nömrəsi Unvanim.az-da.', 'Риелторы Баку и Абшерона: у каждого своя страница, все активные объявления, телефон и WhatsApp на Unvanim.az.'), demo: !own,
+    html: `${head(T('Maklerlər', 'Риелторы'), T('Adına toxunun: bütün elanları bir yerdə görünür.', 'Нажмите на имя: все объявления риелтора в одном месте.'))}
+${list.length ? `<div class="agencies">${list.map((m) => maklerCard(ctx, m)).join('')}</div>` : emptyBox(icon.agency, T('Hələ makler yoxdur.', 'Риелторов пока нет.'))}
+${joinBlock(ctx, 'makler', T('Siz maklersiniz?', 'Вы риелтор?'), T('Öz səhifəniz olacaq: şəkliniz, nömrəniz və bütün elanlarınız bir ünvanda. Pulsuzdur.', 'У вас будет своя страница: фото, номер и все объявления по одному адресу. Бесплатно.'), T('Səhifə aç', 'Создать страницу'))}` };
+}
+
+export function agency(ctx, id) {
   const T = tr(ctx.lang), a = ctx.data.agencies.find((x) => x.id === id);
   if (!a) return notFound(ctx);
   const list = sortListings(active(ctx).filter((l) => l.agency === id)), sale = list.filter((l) => l.deal === 'sale').length;
-  const agents = a.agents ?? [];
-  const html = profile(ctx, { name: a.name, kind: `${T('Əmlak agentliyi', 'Агентство недвижимости')} · ${esc(district(a.district)?.[ctx.lang] ?? '')}`, badges: sample(ctx, a) + verified(ctx, a), stats: [[sale, T('satış', 'продажа')], [list.length - sale, T('kirayə', 'аренда')], ...(agents.length ? [[agents.length, T('agent', agents.length === 1 ? 'агент' : 'агента')]] : [])], address: pick(ctx.lang, a.address), phone: a.phone, demo: a.demo, about: pick(ctx.lang, a.about),
-    body: `${agents.length ? `<section class="panel"><h2>${T('Agentlər', 'Агенты')}</h2><ul class="people">${agents.map((n) => `<li><span class="logo" aria-hidden="true">${esc(initial(n))}</span>${esc(n)}</li>`).join('')}</ul></section>` : ''}
+  const agents = a.agents ?? [], team = ctx.data.maklers.filter((m) => m.agency === id);
+  const html = profile(ctx, { x: a, name: a.name, kind: `${T('Əmlak agentliyi', 'Агентство недвижимости')}${district(a.district) ? ` · ${esc(district(a.district)[ctx.lang])}` : ''}`, badges: sample(ctx, a) + verified(ctx, a), stats: [[sale, T('satış', 'продажа')], [list.length - sale, T('kirayə', 'аренда')], ...(agents.length ? [[agents.length, T('agent', agents.length === 1 ? 'агент' : 'агента')]] : [])], address: pick(ctx.lang, a.address), phone: a.phone, demo: a.demo, about: pick(ctx.lang, a.about),
+    body: `${team.length ? `<section class="panel"><h2>${T('Maklerlər', 'Риелторы')}</h2><div class="agencies">${team.map((m) => maklerCard(ctx, m)).join('')}</div></section>` : ''}${agents.length ? `<section class="panel"><h2>${T('Agentlər', 'Агенты')}</h2><ul class="people">${agents.map((n) => `<li><span class="logo" aria-hidden="true">${esc(initial(n))}</span>${esc(n)}</li>`).join('')}</ul></section>` : ''}
 <section class="panel"><h2>${T('Elanlar', 'Объявления')} <span class="meta">${list.length}</span></h2>${list.length ? grid(ctx, list, false, true) : empty(ctx, T('Hələ elan yoxdur.', 'Объявлений пока нет.'))}</section>${mapPanel(ctx, points(ctx, list))}` });
   return { title: `${a.name} | Unvanim.az`, desc: clip(`${a.name}. ${pick(ctx.lang, a.about) ?? ''}`.trim(), 158, T('Qiymətlər, elanlar, telefon və xəritədə yer Unvanim.az-da.', 'Цены, объявления, телефон и место на карте на Unvanim.az.')), html, demo: !!a.demo };
 }
@@ -540,7 +581,7 @@ export function render(ctx) {
   const routes = {
     '': () => home(ctx), satiliq: () => landing(ctx), kiraye: () => landing(ctx), elanlar: () => search(ctx), xerite: () => search(ctx, true), elan: () => listing(ctx, id),
     'yeni-tikililer': () => complexes(ctx), insaatcilar: () => developer(ctx, b),
-    agentlikler: () => agencies(ctx), agentlik: () => agency(ctx, b), rayon: () => districtPage(ctx, b),
+    agentlikler: () => agencies(ctx), agentlik: () => agency(ctx, b), maklerler: () => maklers(ctx), makler: () => makler(ctx, b), rayon: () => districtPage(ctx, b),
     secilmisler: () => favorites(ctx), muqayise: () => compare(ctx), ...Object.fromEntries(Object.keys(INFO).map((k) => [k, () => infoPage(ctx, k, { crumbs, head, icon, goForm })])),
     'daxil-ol': () => localOnly(ctx, tr(ctx.lang)('Daxil ol', 'Войти')),
   };
@@ -581,13 +622,14 @@ export function layout(ctx, main) {
     [icon.sale, T('Alış', 'Купить'), L('satiliq'), deal === 'sale'],
     [icon.rent, T('Kirayə', 'Снять'), L('kiraye'), ['rent', 'daily', 'kiraye'].includes(deal)],
     [icon.build, T('Yeni tikililər', 'Новостройки'), L('yeni-tikililer'), ['yeni-tikililer', 'kompleks', 'insaatcilar'].includes(first)],
-    [icon.agency, T('Agentliklər', 'Агентства'), L('agentlikler'), ['agentlikler', 'agentlik'].includes(first)],
+    [icon.agency, T('Agentliklər', 'Агентства'), L('agentlikler'), ['agentlikler', 'agentlik', 'maklerler', 'makler'].includes(first)],
   ];
   const links = tabs.map(([i, t, u, on]) => `<a href="${u}"${on ? ' aria-current="page"' : ''}>${i}<span>${t}</span></a>`).join('');
   const menu = [
     [L('secilmisler'), `${T('Seçilmişlər', 'Избранное')}${ctx.user?.fav?.length ? ` (${ctx.user.fav.length})` : ''}`],
     [L('muqayise'), `${T('Müqayisə', 'Сравнить')}${ctx.user?.cmp?.length ? ` (${ctx.user.cmp.length})` : ''}`],
     [L('xerite'), T('Xəritə', 'Карта')],
+    [L('maklerler'), T('Maklerlər', 'Риелторы')],
     [L(ctx.me ? 'kabinet' : 'daxil-ol'), ctx.me ? T('Kabinet', 'Кабинет') : T('Daxil ol', 'Войти')],
     [L('kabinet'), T('Mənim elanlarım', 'Мои объявления')],
     [L('elan-ver'), T('Pulsuz elan ver', 'Подать бесплатно')],

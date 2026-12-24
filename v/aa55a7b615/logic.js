@@ -1,5 +1,5 @@
 // Filtering, sorting, geometry and comparison. Pure functions.
-import { unitPrice, isLand } from './core.js';
+import { unitPrice, isLand, pageOf } from './core.js';
 
 export const parsePoly = (s) => (s ? s.split(';').map((p) => p.split(',').map(Number)).filter((p) => p.length === 2 && p.every(Number.isFinite)) : []);
 export function inPolygon([x, y], poly) {
@@ -31,8 +31,8 @@ export function filterListings(list, q = {}) {
     if (q.doc && l.doc !== q.doc) return false;
     if (q.mortgage && !l.mortgage) return false;
     if (q.repair && l.repair !== q.repair) return false;
-    if (q.seller === 'owner' && (l.agency || l.own)) return false;
-    if (q.seller === 'agency' && !l.agency) return false;
+    if (q.seller === 'owner' && (pageOf(l) || l.own)) return false;
+    if (['agency', 'makler', 'complex'].includes(q.seller) && !pageOf(l)?.startsWith(q.seller + ':')) return false;
     if (q.video && !l.video) return false;
     for (const k of ['gas', 'water', 'power', 'sewer', 'road']) if (q[k] && !l.land?.[k]) return false;
     if (q.purpose && l.land?.purpose !== q.purpose) return false;
@@ -98,4 +98,4 @@ export function mortgage(price, downPercent, years, rate) {
 }
 
 // An empty posting form.
-export const blank = () => ({ step: 0, deal: 'sale', type: '', district: '', address: '', lat: null, lon: null, land: { boundary: [] }, doc: '', price: '', area: '', sot: '', rooms: '', floor: '', floors: '', newBuild: '', repair: '', mortgage: '', complex: '', photos: [], hashes: [], text: '', kind: 'owner', agency: '', name: '', phone: '', agree: false, weekly: false });
+export const blank = () => ({ step: 0, deal: 'sale', type: '', district: '', address: '', lat: null, lon: null, land: { boundary: [] }, doc: '', price: '', area: '', sot: '', rooms: '', floor: '', floors: '', newBuild: '', repair: '', mortgage: '', complex: '', photos: [], hashes: [], text: '', kind: 'owner', page: '', agency: '', name: '', phone: '', agree: false, weekly: false });

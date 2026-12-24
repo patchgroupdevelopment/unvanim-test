@@ -3,7 +3,7 @@ export const LANGS = ['az', 'ru'];
 export const OWN_PHONE = '+994552611817';
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const tr = (lang) => (az, ru) => (lang === 'ru' ? ru : az);
-export const pick = (lang, o) => (o && typeof o === 'object' && !Array.isArray(o) ? o[lang] ?? o.az : o);
+export const pick = (lang, o) => (o && typeof o === 'object' && !Array.isArray(o) ? o[lang] || o.az || o.ru : o);
 
 export const DISTRICTS = [
   ['bineqedi', 'Binəqədi', 'Бинагади', 49.82, 40.466], ['qaradag', 'Qaradağ', 'Гарадаг', 49.66, 40.29],
@@ -112,3 +112,13 @@ export const SETTLEMENTS = {
   sebail: [['Badamdar', 'Бадамдар'], ['Bibiheybət', 'Биби-Эйбат']],
   nizami: [['Keşlə', 'Кешля']],
 };
+
+// Pages of one person. Search never sees them, and the visitor counter is never on them.
+export const PRIVATE = ['kabinet', 'daxil-ol', 'idxal', 'admin', 'secilmisler', 'muqayise', 'devet'];
+// Whose page a listing belongs to: 'makler:x', 'complex:x', 'agency:x' or null for a private person.
+export const pageOf = (l) => l.page ?? (l.agency ? 'agency:' + l.agency : null);
+// The posting form is open to all, but what is typed there is personal, so it is not counted either.
+export const uncounted = (path) => [...PRIVATE, 'elan-ver'].includes(path.split('/')[0]);
+// Cloudflare Web Analytics. These are public values of the snippet, one per address; any other address counts nothing.
+const COUNTERS = { 'unvanim.az': '481d1f7ff6414db28d188a42fcaa9501', 'www.unvanim.az': '481d1f7ff6414db28d188a42fcaa9501', 'patchgroupdevelopment.github.io': 'ccbb8c91bd4246d29949ca016d1ff0dd' };
+export const counterToken = (host) => (Object.hasOwn(COUNTERS, host) ? COUNTERS[host] : null);

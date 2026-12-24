@@ -172,6 +172,7 @@ main.m-kompleks{max-width:none;padding:0}
  @supports(animation-timeline:view()){
   .cx-wide img{scale:1.140;animation:cx-pan linear both;animation-timeline:view()}
   .cx-pair figure+figure{animation:cx-lift linear both;animation-timeline:view();animation-range:entry 0% cover 60%}
+  @media(max-width:767px){.cx-pair figure+figure{animation:none}}
  }
 }
 @keyframes cx-zoom{from{transform:scale(1.080)}}

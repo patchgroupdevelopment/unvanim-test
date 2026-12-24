@@ -1,6 +1,6 @@
 // Browser entry. Static test build: hash routes and device storage. With the server (a #boot tag
 // is present): real addresses, data from the API, accounts from account.js.
-import { esc, tr, makeHref, num, priceRange, listingPath } from './core.js';
+import { esc, tr, makeHref, num, priceRange, listingPath, uncounted, counterToken } from './core.js';
 import { api } from './api.js';
 import { render, layout, videoList, videoWindow, failed, foundText } from './views.js';
 import { MEDIA } from './media.js';
@@ -33,11 +33,11 @@ async function needAccount() {
   }
   return account;
 }
-const hooks = { boot, ctx: () => ctx, show, refresh, toast, saveDraft, go: (path, query) => go(href(ctx.lang, path, query)), edit: (draft) => { state.draft = draft; state.result = null; saveDraft(); go(href(ctx.lang, 'elan-ver')); } };
+const hooks = { boot, ctx: () => ctx, stylesheet, maps: () => { cleanupMaps(); setupMaps(); }, show, refresh, toast, saveDraft, go: (path, query) => go(href(ctx.lang, path, query)), edit: (draft) => { state.draft = draft; state.result = null; saveDraft(); go(href(ctx.lang, 'elan-ver')); } };
 const screen = () => route().path.split('/')[0];
 const need = () => Promise.all([
   screen() === 'elan-ver' || (!boot && screen() === 'kabinet') ? needPost() : null,
-  boot && ['kabinet', 'daxil-ol', 'idxal', 'admin'].includes(screen()) ? needAccount() : null,
+  boot && ['kabinet', 'daxil-ol', 'idxal', 'admin', 'devet'].includes(screen()) ? needAccount() : null,
   ['satiliq', 'kiraye'].includes(screen()) ? import('./guide.js').then((m) => { guide = m.guide; }).catch(() => {}) : null,
   ['elan', 'kompleks'].includes(screen()) ? import('./geo.js').then((m) => { geo = m; }).catch(() => {}) : null,
   screen() === 'kompleks' ? Promise.all([module('./complex.js').then((m) => { cx = m; }), stylesheet('complex.css'), import('./places.js').then((m) => { places = m.PLACES_NEAR; }).catch(() => {})]) : null,
@@ -62,7 +62,7 @@ function route() {
 function context() {
   if (boot) {
     const ctx = { ...route(), href, asset: '/', geo, places, guide, api: true, user: user(), me, mine: [], data: server, ...state };
-    ctx.routes = { kompleks: (id) => cx.complexPage(ctx, id), 'elan-ver': () => post.postPage(ctx), kabinet: () => account.cabinet(ctx), 'daxil-ol': () => account.loginPage(ctx), idxal: () => account.importPage(ctx), admin: () => account.adminPage(ctx) };
+    ctx.routes = { kompleks: (id) => cx.complexPage(ctx, id), 'elan-ver': () => post.postPage(ctx), kabinet: () => account.cabinet(ctx), 'daxil-ol': () => account.loginPage(ctx), idxal: () => account.importPage(ctx), admin: () => account.adminPage(ctx), devet: (token) => account.invitePage(ctx, token) };
     return ctx;
   }
   const mine = store.get('mine', []);
@@ -70,6 +70,23 @@ function context() {
   const ctx = { ...route(), href, asset: '', geo, places, guide, user: user(), mine, data: { ...demo, listings: [...own, ...demo.listings] }, ...state };
   ctx.routes = { kompleks: (id) => cx.complexPage(ctx, id), 'elan-ver': () => post.postPage(ctx), kabinet: () => post.cabinetPage(ctx) };
   return ctx;
+}
+
+// The visitor counter starts after everything else and only on a public page; a blocked one changes nothing.
+// With the server, a page that was opened on a private address never starts it (see go()).
+const token = counterToken(location.hostname), openedPrivate = !!boot && uncounted(route().path);
+let counted = false;
+function count(page) {
+  if (!token || counted || openedPrivate || page.private) return;
+  counted = true;
+  const start = () => setTimeout(() => {
+    if (uncounted(route().path)) { counted = false; return; } // gone on to a private page meanwhile
+    const s = document.createElement('script');
+    s.type = 'module'; s.src = 'https://static.cloudflareinsights.com/beacon.min.js';
+    s.dataset.cfBeacon = JSON.stringify({ token });
+    document.head.append(s);
+  }, 1500);
+  if (document.readyState === 'complete') start(); else addEventListener('load', start, { once: true });
 }
 
 let ctx, lastPath;
@@ -98,6 +115,7 @@ function show(keepScroll) {
   if (ctx.path.startsWith('kompleks/')) cx?.mount(root, !moving());
   // Only the listing's owner and the admin make a video from it.
   root.querySelectorAll('[data-action="video"]').forEach((b) => (b.hidden = !(ctx.me?.admin || ctx.me?.own?.includes(+b.dataset.id))));
+  count(page);
 }
 // The first pictures of the first page have the line to themselves; when they are here (or late), the rest may start.
 function morePictures() {
@@ -125,7 +143,11 @@ async function pickDraft() {
     state.result = null; state.errors = []; state.formError = '';
   } else if (state.draft.editing) { state.draft = { ...blank(), ...oldDraft(store.get('draft', {})) }; state.result = null; }
   else if (state.result?.editing) state.result = null;
+  // "New listing" on a page's panel says whose listing it will be.
+  if (path === 'elan-ver' && query.page && !id) post.choosePage(state.draft, context(), query.page);
 }
+// 'complex:x', 'makler:x' or 'agency:x' while such a page is open: its views and calls are counted for its owners.
+const pageKey = () => { const [first, id] = route().path.split('/'), kind = { kompleks: 'complex', makler: 'makler', agentlik: 'agency' }[first]; return kind && id ? `${kind}:${id}` : ''; };
 let visit = 0;
 async function navigate() {
   const now = ++visit;
@@ -139,12 +161,17 @@ async function navigate() {
     // A page opened from inside the site never reaches the server, so the view is counted here.
     const id = route().path.match(/^elan\/(\d+)/)?.[1];
     if (id && !me?.admin) fetch('/api/tap', { method: 'POST', body: JSON.stringify({ id: +id, kind: 'view' }) });
+    if (pageKey()) fetch('/api/tap', { method: 'POST', body: JSON.stringify({ page: pageKey(), kind: 'view' }) });
   }
   show();
 }
 // Goes to an address made by href(): a hash in the static build, a real path with the server.
 function go(to) {
   if (!boot) { if (location.hash === to) show(); else location.hash = to; return; }
+  // The counter reports every address the page moves to. Going between public and private pages is therefore a real
+  // page load: a private address never appears in a page that has the counter. A draft too big for the device's
+  // storage would be lost by that, so it stays (such a page was opened on a private address and has no counter).
+  if (uncounted(route().path) !== uncounted(to.split('?')[0].slice(4)) && !unsaved) return location.assign(to);
   if (location.pathname + location.search !== to) history.pushState(null, '', to);
   navigate();
 }
@@ -238,12 +265,13 @@ async function drawMap(el) {
     const spot = (at) => { el.marker?.remove(); el.marker = Lf.marker(flip(at), { icon: icon(Lf) }).addTo(map); el.marker.getElement().classList.add('mine-pin'); };
     const ring = el.dataset.boundary ? JSON.parse(el.dataset.boundary) : parsePoly(el.dataset.area);
     el.ring = ring.slice(); el.drawShape(ring);
-    if (el.dataset.draw === 'point') { const at = JSON.parse(el.dataset.point); if (at) spot(at); }
+    if (['point', 'page'].includes(el.dataset.draw)) { const at = JSON.parse(el.dataset.point); if (at) spot(at); }
     el.dataset.ready = '1';
     map.on('click', (e) => {
       const at = [+e.latlng.lng.toFixed(6), +e.latlng.lat.toFixed(6)];
       const mode = el.dataset.draw;
       if (mode === 'point') { state.draft.lon = at[0]; state.draft.lat = at[1]; saveDraft(); spot(at); }
+      else if (mode === 'page') { spot(at); el.dispatchEvent(new CustomEvent('place', { detail: at, bubbles: true })); }
       else if (mode === 'boundary') {
         el.ring.push(at); state.draft.land.boundary = el.ring;
         state.draft.lon = el.ring[0][0]; state.draft.lat = el.ring[0][1]; saveDraft();
@@ -432,9 +460,11 @@ function searchParams(form) {
   for (const [k, v] of new FormData(form)) if (v) q[k] = v;
   return q;
 }
+let unsaved = false;
 function saveDraft() {
   const key = state.draft.editing ? 'edit' : 'draft';
-  if (!store.set(key, state.draft)) store.set(key, { ...state.draft, photos: [], hashes: [] });
+  unsaved = !store.set(key, state.draft);
+  if (unsaved) store.set(key, { ...state.draft, photos: [], hashes: [] });
 }
 function readPost(form) {
   const f = state.draft;
@@ -443,6 +473,7 @@ function readPost(form) {
     const v = el.type === 'checkbox' ? el.checked : el.value;
     if (el.name.startsWith('util_')) f.land[el.name.slice(5)] = v;
     else if (el.name === 'purpose') f.land.purpose = v;
+    else if (el.name === 'page') { if (v !== (post.pageOfDraft(f, ctx)?.key ?? 'me')) { post.choosePage(f, ctx, v); if (form.elements.phone) form.elements.phone.value = f.phone; } }
     else f[el.name] = v;
   }
   saveDraft();
@@ -503,6 +534,7 @@ root.addEventListener('submit', async (e) => {
 
 root.addEventListener('change', async (e) => {
   const form = e.target.closest('form');
+  if (e.target.matches('[data-owner]')) form.querySelector('[data-person]').hidden = !!e.target.value;
   if (e.target.matches('[data-sort]')) {
     const q = { ...ctx.query, sort: e.target.value };
     if (!q.sort) delete q.sort;
@@ -531,7 +563,7 @@ root.addEventListener('change', async (e) => {
       readPost(form);
       // Hides the mark but keeps its space: if the button moved now, the click that left the field would miss it.
       if (state.errors.length) { const box = e.target.closest('label, fieldset'); box?.classList.remove('bad'); e.target.removeAttribute('aria-invalid'); const err = box?.querySelector('.err'); if (err) err.style.visibility = 'hidden'; state.errors = []; state.formError = ''; root.querySelector('.form-error').style.visibility = 'hidden'; }
-      if (['type', 'kind', 'deal', 'district'].includes(e.target.name)) show(true);
+      if (['type', 'kind', 'deal', 'district', 'page'].includes(e.target.name)) show(true);
     }
   }
 });
@@ -559,6 +591,8 @@ const toggle = (key, id, max) => {
 
 root.addEventListener('click', async (e) => {
   const tap = boot && e.target.closest('[data-tap]');
+  const link = boot && !tap && pageKey() && e.target.closest('main a[href^="tel:"], main a[href^="https://wa.me/"]:not([href^="https://wa.me/?"])');
+  if (link) fetch('/api/tap', { method: 'POST', body: JSON.stringify({ page: pageKey(), kind: link.protocol === 'tel:' ? 'call' : 'wa' }), keepalive: true });
   if (tap) fetch('/api/tap', { method: 'POST', body: JSON.stringify({ id: +tap.dataset.id, kind: tap.dataset.tap }), keepalive: true });
   const post = e.target.closest('[data-post]');
   if (post) return postAction(post.dataset.post, post.dataset);
@@ -648,7 +682,7 @@ addEventListener('unhandledrejection', (e) => { if (e.reason?.name === 'AbortErr
 let down = false;
 if (!boot) await need().catch(() => { down = true; });
 if (boot) {
-  try { await refresh(); await pickDraft(); } catch { down = true; server ??= { listings: [], agencies: [], complexes: [], developers: [] }; }
+  try { await refresh(); await pickDraft(); } catch { down = true; server ??= { listings: [], maklers: [], agencies: [], complexes: [], developers: [] }; }
   navigator.serviceWorker?.register('/sw.js').catch(() => {});
 }
 if (down) showFailed(); else show();

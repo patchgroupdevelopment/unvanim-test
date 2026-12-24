@@ -8,13 +8,34 @@ const STEP_FIELDS = [['deal', 'type', 'district', 'address'], ['price', 'area', 
 export const stepErrors = (f, ctx, step) => (step === 3 ? (f.agree || f.editing ? [] : ['agree']) : formErrors(toListing(f, ctx)).filter((c) => STEP_FIELDS[step].includes(c)));
 export const stepOf = (code) => Math.max(0, STEP_FIELDS.findIndex((s) => s.includes(code)));
 
+// Pages a listing can be posted from: an administrator may pick any, everybody else only their own.
+const FROM = [['complex', 'complexes'], ['makler', 'maklers'], ['agency', 'agencies']];
+const GROUP = { complex: ['Yaşayış kompleksləri', 'Жилые комплексы'], makler: ['Maklerlər', 'Риелторы'], agency: ['Agentliklər', 'Агентства'] };
+export function pagesFor(ctx) {
+  if (!ctx?.api || !ctx.me) return [];
+  if (!ctx.me.admin) return ctx.me.pages ?? [];
+  return FROM.flatMap(([kind, list]) => (ctx.data[list] ?? []).map((x) => ({ key: `${kind}:${x.id}`, kind, id: x.id, name: x.name, phone: x.phone ?? x.office?.phones?.[0] ?? '' })));
+}
+// The page this draft belongs to, or null for a private listing. A page the person lost access to does not count.
+export function pageOfDraft(f, ctx) {
+  const list = pagesFor(ctx);
+  return list.find((p) => p.key === f.page) ?? (f.page === 'me' || !list.length || ctx.me.admin ? null : list[0] ?? null);
+}
+// Another owner brings another phone number, unless the person typed a number of their own.
+export function choosePage(f, ctx, key) {
+  const old = pageOfDraft(f, ctx);
+  if (!f.phone || f.phone === old?.phone) f.phone = '';
+  f.page = key;
+  f.phone ||= pageOfDraft(f, ctx)?.phone ?? '';
+}
+
 export function toListing(f, ctx) {
-  const agency = f.kind === 'agency' ? ctx.data.agencies.find((a) => a.id === f.agency) : null;
+  const from = pageOfDraft(f, ctx), agency = !ctx?.api && f.kind === 'agency' ? ctx.data.agencies.find((a) => a.id === f.agency) : null;
   return ownFields({
     id: f.id ?? null, deal: f.deal, type: f.type, district: f.district, address: f.address.trim(), lat: f.lat, lon: f.lon, price: +f.price || 0, area: +f.area || 0, sot: +f.sot || 0,
     rooms: +f.rooms || 0, floor: +f.floor || 0, floors: +f.floors || 0, newBuild: answer(f.newBuild), doc: f.doc, mortgage: answer(f.mortgage), repair: f.repair, complex: f.complex || null,
     land: f.type === 'torpaq' ? { ...f.land, ...Object.fromEntries(Object.keys(UTIL).map((k) => [k, f.land[k] === true ? true : null])) } : null, photos: f.photos, hashes: f.hashes, text: f.text.trim(), desc: f.text.trim(), agency: agency?.id ?? null,
-    poster: { kind: f.kind, name: f.name.trim(), phone: normalisePhone(f.phone) ?? f.phone }, weekly: !!f.weekly,
+    poster: { kind: from?.kind ?? (ctx?.api ? 'owner' : f.kind), name: from?.name ?? f.name.trim(), phone: normalisePhone(f.phone || from?.phone) ?? f.phone }, weekly: !!f.weekly, ...(ctx?.api ? { page: from?.key ?? 'me' } : {}),
   });
 }
 
@@ -76,6 +97,15 @@ export function postPage(ctx) {
   const check_ = (name, text, on) => `<label class="check"><input type="checkbox" name="${name}"${on ? ' checked' : ''}${bad(name, wrong(name))}><span>${text}</span></label>`;
   const yesNo = (name, text, yes, no) => { const cur = answerText(answer(f[name])); return sel(name, text, opt('', T('Seçin', 'Выберите'), cur) + opt('yes', yes, cur) + opt('no', no, cur)); };
   const numeric = 'type="number" min="0" inputmode="decimal"';
+  // Whose listing it is. Nobody is asked when there is nothing to choose from.
+  const owner = () => {
+    const list = pagesFor(ctx), now = pageOfDraft(f, ctx);
+    if (!list.length) return '';
+    if (f.id) return now ? `<p class="wide">${T('Elan bu səhifənindir', 'Объявление принадлежит странице')}: <strong>${esc(now.name)}</strong></p>` : '';
+    const mine = opt('me', ctx.me.admin ? T('Şəxsi elan (adını aşağıda yazın)', 'Частное лицо (укажите ниже)') : T('Şəxsi elanım', 'Моё личное объявление'), now?.key ?? 'me');
+    const groups = FROM.map(([kind]) => { const of = list.filter((p) => p.kind === kind); return of.length ? `<optgroup label="${T(...GROUP[kind])}">${of.map((p) => opt(p.key, p.name, now?.key ?? 'me')).join('')}</optgroup>` : ''; }).join('');
+    return `<label class="wide"><span>${T('Elan kimindir', 'Чьё объявление')}</span><select name="page">${ctx.me.admin ? mine + groups : groups + mine}</select><small>${now ? T(`Elanda «${esc(now.name)}» adı görünəcək və elan həmin səhifəyə düşəcək.`, `В объявлении будет имя «${esc(now.name)}», и оно появится на этой странице.`) : T('Elanda aşağıdakı ad görünəcək.', 'В объявлении будет имя, указанное ниже.')}</small></label>`;
+  };
   // The last step shows what is about to be sent.
   const summary = () => {
     const l = toListing(f, ctx);
@@ -104,9 +134,9 @@ ${f.type === 'menzil' ? sel('complex', T('Yaşayış kompleksi (istəyə görə)
 ${f.photos.length ? `<ul class="uploads">${f.photos.map((p, i) => `<li>${typeof p === 'number' ? photo(ctx, p, `${T('Şəkil', 'Фото')} ${i + 1}`) : `<img src="${esc(p)}" alt="${T('Şəkil', 'Фото')} ${i + 1}">`}${i === 0 ? `<b class="cover">${T('Üz şəkli', 'Обложка')}</b>` : ''}<span class="up-btns"><button type="button" data-post="left" data-i="${i}" aria-label="${T('Əvvələ', 'Левее')}"${i ? '' : ' disabled'}>${icon.left}</button><button type="button" data-post="right" data-i="${i}" aria-label="${T('Sona', 'Правее')}"${i < f.photos.length - 1 ? '' : ' disabled'}>${icon.right}</button><button type="button" data-post="remove" data-i="${i}" aria-label="${T('Sil', 'Удалить')}">${icon.x}</button></span>${i ? `<button type="button" class="link" data-post="cover" data-i="${i}">${T('Üz şəkli et', 'Сделать обложкой')}</button>` : ''}</li>`).join('')}</ul>` : ''}
 <p class="meta">${T('Kənardan, qonaq otağından və mətbəxdən işıqlı şəkillər elanı daha aydın göstərir.', 'Светлые фото снаружи, гостиной и кухни лучше показывают объект.')}${ctx.api ? '' : ' ' + T('Sınaq linkində şəkillər yalnız bu cihazda qalır. Video yükləmə hələ yoxdur.', 'На тестовой ссылке фото остаются только на этом устройстве. Загрузки видео пока нет.')}</p></div>
 <label class="wide"><span>${T('Təsvir (istəyə görə)', 'Описание (необязательно)')}</span><textarea name="text" rows="5" maxlength="2000"${bad('text', wrong('words'))}>${esc(f.text)}</textarea>${hint('text', wrong('words'))}</label>${f.editing ? `<label class="wide"><span>${T('Təsvir, rusca (istəyə görə)', 'Описание на русском (необязательно)')}</span><textarea name="textRu" rows="4" maxlength="2000">${esc(f.textRu ?? '')}</textarea></label>` : ''}`,
-    () => (f.editing ? `${summary()}<p class="wide">${T('Elanın sahibi, nömrəsi və agentliyi dəyişmir', 'Автор, номер и агентство не меняются')}: <strong>${esc(f.name)}, ${esc(f.phone)}</strong></p><p class="wide meta">${T('Növbədə olan elan saxlayandan sonra yayımlanır. Sahibinə bildiriş gedir.', 'Объявление из очереди после сохранения публикуется. Автор получит уведомление.')}</p>` : `${summary()}${radios('kind', T('Siz kimsiniz', 'Кто вы'), 'opts', [['owner', T('Sahibi', 'Собственник')], ['agency', T('Agentlik', 'Агентство')]])}
-${f.kind === 'agency' ? sel('agency', T('Agentlik', 'Агентство'), opt('', T('Siyahıda yoxdur', 'Нет в списке'), f.agency) + ctx.data.agencies.map((a) => opt(a.id, a.name, f.agency)).join('')) : ''}
-${field('name', T('Ad', 'Имя'), 'maxlength="60" autocomplete="name"')}
+    () => (f.editing ? `${summary()}<p class="wide">${T('Elanın sahibi, nömrəsi və agentliyi dəyişmir', 'Автор, номер и агентство не меняются')}: <strong>${esc(f.name)}, ${esc(f.phone)}</strong></p><p class="wide meta">${T('Növbədə olan elan saxlayandan sonra yayımlanır. Sahibinə bildiriş gedir.', 'Объявление из очереди после сохранения публикуется. Автор получит уведомление.')}</p>` : `${summary()}${ctx.api ? owner() : `${radios('kind', T('Siz kimsiniz', 'Кто вы'), 'opts', [['owner', T('Sahibi', 'Собственник')], ['agency', T('Agentlik', 'Агентство')]])}
+${f.kind === 'agency' ? sel('agency', T('Agentlik', 'Агентство'), opt('', T('Siyahıda yoxdur', 'Нет в списке'), f.agency) + ctx.data.agencies.map((a) => opt(a.id, a.name, f.agency)).join('')) : ''}`}
+${pageOfDraft(f, ctx) ? '' : field('name', T('Ad', 'Имя'), 'maxlength="60" autocomplete="name"')}
 ${field('phone', T('Telefon (WhatsApp)', 'Телефон (WhatsApp)'), `type="tel" placeholder="${PHONE_EXAMPLE}" autocomplete="tel"`)}
 <div class="wide checks">${check_('agree', `${T('Qaydalarla razıyam, nömrəm elanda görünsün.', 'Согласен с правилами, номер будет виден в объявлении.')} <a href="${ctx.href(ctx.lang, 'qaydalar')}">${T('Qaydalar', 'Правила')}</a>`, f.agree)}${check_('weekly', T('Elanım @unvanim.az səhifəsində pulsuz paylaşıla bilər (istəyə görə).', 'Моё объявление можно бесплатно опубликовать в @unvanim.az (по желанию).'), f.weekly)}</div>${hint('agree', wrong('agree'))}`),
   ][f.step]();

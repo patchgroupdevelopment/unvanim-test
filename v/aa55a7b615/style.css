@@ -182,6 +182,9 @@ main{display:block;max-width:1760px;margin:0 auto;padding:8px var(--pad) 56px;ou
 .agency{display:grid;grid-template-columns:auto 1fr auto;column-gap:12px;align-items:center;border:1px solid var(--line);border-radius:18px;padding:14px;color:var(--ink);text-decoration:none}.agency .logo{grid-row:1/3;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--foam);font-weight:600}.agency strong{font-weight:600}.agency .meta{grid-column:2;grid-row:2;margin:0}.agency .tag{grid-column:3;grid-row:1/3;position:static}
 @media(hover:hover){.agency:hover{border-color:var(--blue-2);background:var(--foam)}}
 .logo{width:52px;height:52px;border-radius:50%;background:var(--foam);color:var(--ink);display:grid;place-items:center;font-weight:700;font-size:1.25rem;flex:none}
+.logo:is(.face,.own){overflow:hidden}.logo img{width:100%;height:100%;object-fit:cover;display:block}.logo.own{background:#fff;border:1px solid var(--line)}.logo.own img{object-fit:contain;padding:12%}
+.by{display:inline-flex;gap:7px;align-items:center;margin-top:6px;min-height:28px;color:var(--soft);font-size:.82rem;text-decoration:none;max-width:100%}.by span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.by .logo{width:24px;height:24px;font-size:.72rem}.by:hover{color:var(--ink)}
+.agency.mini{margin:0 0 16px;text-align:left}.panel>.block-head .chips{margin:0;gap:8px}
 .logo .mark{height:26px}.logo.big{width:88px;height:88px;font-size:2.2rem}
 
 /* video */

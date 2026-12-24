@@ -62,7 +62,7 @@ export function complexPage(ctx, id) {
   const from = (v) => T(`${num(v)} ₼-dan`, `от ${num(v)} ₼`);
   const cover = c.cover ?? c.photos?.[0], place = [district(c.district)?.[lang], c.metro && `${T('m.', 'м.')} ${metroName(lang, c.metro)}`].filter(Boolean).map(esc).join(', ');
   const hello = c.demo ? T('(Nümunə) ', '(Демо) ') : '', whats = c.whatsapp || c.phone;
-  const wa = (text) => `https://wa.me/${whats.slice(1)}?text=${encodeURIComponent(`${hello}${T('Salam!', 'Здравствуйте!')} ${text}`)}`;
+  const wa = (text) => whats && `https://wa.me/${whats.slice(1)}?text=${encodeURIComponent(`${hello}${T('Salam!', 'Здравствуйте!')} ${text}`)}`;
   const ask = wa(T(`${name} kompleksi haqqında məlumat almaq istəyirəm.`, `Хочу узнать о комплексе ${name}.`));
   const waBtn = (cls, text = 'WhatsApp', to = ask) => (whats ? `<a class="btn wa ${cls}" href="${to}" target="_blank" rel="noopener">${icon.wa}<span>${text}</span></a>` : '');
   const callBtn = (cls) => (c.phone ? `<a class="btn ${cls}" href="tel:${c.phone}">${icon.phone}<span>${T('Zəng et', 'Позвонить')}</span></a>` : '');

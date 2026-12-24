@@ -24,6 +24,12 @@ export const complexes = [
 ];
 Object.assign(complexes[0], lepePark);
 
+// Invented realtors for the test pages; `has` are the sample listings shown as theirs.
+export const maklers = [
+  { id: 'numune-makler-a', name: 'Nümunə Makler "A"', agency: 'mavi-acar', areas: ['yasamal', 'nesimi', 'nerimanov'], phone: fake(61), verified: true, about: { az: 'Uydurma makler. Səhifənin necə görünəcəyini göstərmək üçündür.', ru: 'Вымышленный риелтор. Показывает, как будет выглядеть страница.' }, has: [1002, 1004, 1014, 1016] },
+  { id: 'numune-makler-b', name: 'Nümunə Makler "B"', areas: ['xezer', 'sabuncu'], phone: fake(62), about: { az: 'Uydurma makler, nümunə üçün.', ru: 'Вымышленный риелтор, пример.' }, has: [1008, 1009, 1018] },
+  { id: 'numune-makler-c', name: 'Nümunə Makler "C"', areas: ['bineqedi', 'xetai'], phone: fake(63), about: { az: 'Uydurma makler, nümunə üçün.', ru: 'Вымышленный риелтор, пример.' }, has: [1011, 1022, 1023] },
+];
 export const agencies = [
   { id: 'mavi-acar', name: 'Nümunə Agentlik "Mavi Açar"', verified: true, district: 'nesimi', address: { az: 'Nəsimi r-nu (nümunə ünvan)', ru: 'Насиминский р-н (пример адреса)' }, phone: fake(21), since: 2026, agents: ['Agent A (nümunə)', 'Agent B (nümunə)', 'Agent C (nümunə)'], about: { az: 'Uydurma agentlik. Mənzil satışı və kirayəsi.', ru: 'Вымышленное агентство. Продажа и аренда квартир.' } },
   { id: 'sahil-evleri', name: 'Nümunə Agentlik "Sahil Evləri"', verified: true, district: 'xezer', address: { az: 'Xəzər r-nu (nümunə ünvan)', ru: 'Хазарский р-н (пример адреса)' }, phone: fake(22), since: 2026, agents: ['Agent D (nümunə)', 'Agent E (nümunə)'], about: { az: 'Uydurma agentlik. Bağ evləri, villalar, torpaq.', ru: 'Вымышленное агентство. Дачи, виллы, участки.' } },
@@ -99,5 +105,7 @@ const own = [
 ];
 // real:end
 // Every catalogue entry here is invented.
-for (const x of [...complexes, ...developers, ...agencies]) x.demo = true;
-export const data = { listings: [...own, ...listings], complexes, developers, agencies };
+for (const x of [...complexes, ...developers, ...agencies, ...maklers]) x.demo = true;
+for (const m of maklers) for (const l of listings.filter((x) => m.has.includes(x.id))) Object.assign(l, { page: 'makler:' + m.id, poster: { kind: 'makler', name: m.name, phone: m.phone } });
+for (const m of maklers) delete m.has;
+export const data = { listings: [...own, ...listings], complexes, developers, agencies, maklers };
