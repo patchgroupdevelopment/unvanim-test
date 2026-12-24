@@ -47,8 +47,9 @@ input[type=checkbox],input[type=radio]{width:18px;height:18px;min-height:0;accen
 .tabs-main a[aria-current]{color:var(--ink);border-color:var(--blue)}
 @media(hover:hover){.tabs-main a:hover{color:var(--ink);border-color:var(--blue-2)}}
 .hdr-tail{display:flex;align-items:center;gap:8px;justify-self:end}
-.hdr-tail .post,.hdr-tail .lang{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:999px;color:var(--ink);text-decoration:none;font-weight:600;font-size:.9rem;white-space:nowrap}
-@media(hover:hover){.hdr-tail .post:hover,.hdr-tail .lang:hover,.round:hover{background:var(--foam)}}
+.hdr-tail .give{min-height:44px;padding:6px 16px 6px 12px;font-size:.92rem;white-space:nowrap}.hdr-tail .give svg{width:20px;height:20px}
+.hdr-tail .lang{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:999px;color:var(--ink);text-decoration:none;font-weight:600;font-size:.9rem;white-space:nowrap}
+@media(hover:hover){.hdr-tail .lang:hover,.round:hover{background:var(--foam)}}
 .burger{position:relative}.burger summary{list-style:none}.burger summary::-webkit-details-marker{display:none}
 .burger nav{position:absolute;right:0;top:54px;display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:16px;padding:8px 0;min-width:240px;box-shadow:0 16px 40px #0e29462e;z-index:5}
 .burger nav a{padding:11px 20px;color:var(--ink);text-decoration:none}.burger nav a:hover{background:var(--foam)}
@@ -87,17 +88,20 @@ input[type=checkbox],input[type=radio]{width:18px;height:18px;min-height:0;accen
  .hdr.inner:not(.open) .tabs-main,.hdr.scrolled:not(.open) .tabs-main{visibility:hidden}
 }
 @media(min-width:768px) and (max-width:1199px){
- .tabs-main svg{display:none}.tabs-main a{font-size:.88rem}.hdr-tail .profile{display:none}.hdr-tail .post{padding:0 8px}
+ .tabs-main svg{display:none}.tabs-main a{font-size:.88rem}.hdr-tail .profile{display:none}.hdr-tail .give{padding:6px 12px}.hdr-tail .give svg{display:none}
  .hdr.inner:not(.open) .pill,.hdr.scrolled:not(.open) .pill{max-width:calc(100% - 520px)}
  .hdr.inner:not(.open) .pill-small b~b,.hdr.scrolled:not(.open) .pill-small b~b,.hdr .pill-small i{display:none}
 }
 /* The Russian labels are longer: small tablets show the mark without the name. */
 @media(min-width:768px) and (max-width:899px){html:lang(ru) .hdr .brand span{display:none}}
+@media(min-width:768px) and (max-width:839px){.hdr-tail{gap:4px}.hdr-tail .lang{padding:0 5px}.hdr-tail .give{padding:6px 10px}.tabs-main a{font-size:.86rem}}
 @media(max-width:767px){
  :root{--head:68px}
  .hdr{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#fff}
  .hdr-row{display:contents}
- .brand{order:1}.brand span,.tabs-main,.hdr-tail .post,.hdr-tail .profile,.burger{display:none}.hdr-tail{order:3}
+ .brand{order:1}.brand span,.tabs-main,.hdr-tail .give,.hdr-tail .profile,.burger{display:none}.hdr-tail{order:3}
+ /* Listing and complex pages have no bottom bar: the button moves up as a plus. */
+ body:not(:has(.tabbar)) .hdr-tail .give{display:inline-flex;width:44px;padding:0}.hdr-tail .give svg{display:block}.hdr-tail .give span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
  .hdr-tail .lang{padding:0;width:44px;justify-content:center}
  .pill{order:2;flex:1;min-width:0;margin:0;padding:0;position:static}
  .pill-small{display:flex;width:100%;padding-left:16px;gap:8px;font-size:.85rem}
@@ -352,6 +356,7 @@ main>form.filters{padding:8px 0 18px;border-bottom:1px solid var(--line)}
  .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:28;background:#fff;border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
  .tabbar a{flex:1;min-width:0;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-decoration:none;color:var(--soft);font-size:.7rem;font-weight:600}
  .tabbar a svg{width:24px;height:24px}.tabbar a[aria-current]{color:var(--blue)}
+ .tabbar .give,.tabbar .give[aria-current]{background:var(--blue);color:#fff;border-radius:12px}
  body:has(.tabbar) .foot{padding-bottom:96px}
 }
 
@@ -515,3 +520,19 @@ html:not(.pics) main :is(.first .track>:nth-child(-n+6),.first.grid>:nth-child(-
 .guide{max-width:76ch;line-height:1.65}.guide h2{font-size:1.3rem;margin:0 0 12px}.guide>p{margin:0 0 14px}
 .guide .faq h3{font-size:1.02rem;margin:0}.guide .faq{margin-top:22px}
 .src{color:var(--soft);font-size:.9em}
+
+/* residential complexes: showcase cards on the home page, the list and other complexes */
+.cx-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(12px,1.400vw,22px)}
+.show-card{position:relative;display:block;aspect-ratio:4/4.700;max-height:620px;width:100%;border-radius:26px;overflow:hidden;color:#fff;text-decoration:none;background:#0a1c33;isolation:isolate}
+.show-card .ph{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto!important;border-radius:0}
+.show-card::after{content:"";position:absolute;inset:0;background:linear-gradient(#07162b3d,#07162b00 34%,#07162bd9 84%)}
+.show-card>div{position:absolute;inset:auto 0 0;z-index:1;padding:clamp(18px,1.900vw,28px)}
+.show-card .tag{position:absolute;top:18px;left:18px;z-index:1}
+.show-card h3{font-size:clamp(1.900rem,2.900vw,3rem);font-weight:500;line-height:1;letter-spacing:-.045em;margin:0 0 10px;text-wrap:balance;overflow-wrap:anywhere}
+.show-card p{margin:0;color:#e4ecf8;line-height:1.4}.show-card .price{display:flex;flex-wrap:wrap;row-gap:0;justify-content:space-between;align-items:baseline;gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid #ffffff4d;color:#fff}.show-card .price b{white-space:nowrap;font-size:1.180rem;font-weight:600}
+.show-card img{transition:scale .8s cubic-bezier(.16,1,.3,1)}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){.show-card:hover img{scale:1.040}}
+.cx-cards.two{grid-template-columns:1fr 1fr}.cx-cards.two .show-card{aspect-ratio:4/4.300}
+.show .block-head h2{font-size:clamp(1.500rem,2.300vw,2.100rem)}
+@media(max-width:959px){.cx-cards:not(.two){display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin-inline:calc(-1*var(--pad));padding-inline:var(--pad);scroll-padding-inline:var(--pad)}.cx-cards:not(.two)::-webkit-scrollbar{display:none}.cx-cards:not(.two) .show-card{flex:0 0 min(80vw,420px);scroll-snap-align:start}}
+@media(max-width:560px){.cx-cards.two{grid-template-columns:1fr}.show-card h3{font-size:2.200rem}}

@@ -1,4 +1,5 @@
 // Invented demo data (labelled "Nümunə" on screen, no real companies, people or numbers) plus our own real listings.
+import { lepePark } from './sample-complex.js';
 import { OWN_PHONE, DISTRICTS } from './core.js';
 
 // Free stock pictures (Unsplash License), sources listed in PICTURES.md.
@@ -21,6 +22,7 @@ export const complexes = [
   cx('yelken', 'Yelkən Evləri', 'sahil-insaat', 'xezer', '', 40.56, 49.99, 1600, '2028-03', 'plan', 8, 3, [[3, 110, 140], [4, 160, 210]], [406, 407], null),
   cx('xezri-residence', 'Xəzri Residence', 'gunbatan-insaat', 'xetai', 'Həzi Aslanov', 40.373, 49.953, 1500, '2027-12', 'building', 4, 14, [[1, 42, 50], [2, 62, 75], [3, 88, 101]], [408, 409], null),
 ];
+Object.assign(complexes[0], lepePark);
 
 export const agencies = [
   { id: 'mavi-acar', name: 'Nümunə Agentlik "Mavi Açar"', verified: true, district: 'nesimi', address: { az: 'Nəsimi r-nu (nümunə ünvan)', ru: 'Насиминский р-н (пример адреса)' }, phone: fake(21), since: 2026, agents: ['Agent A (nümunə)', 'Agent B (nümunə)', 'Agent C (nümunə)'], about: { az: 'Uydurma agentlik. Mənzil satışı və kirayəsi.', ru: 'Вымышленное агентство. Продажа и аренда квартир.' } },
@@ -55,6 +57,8 @@ const rows = [
   [1022, 'sale', 'menzil', 'xetai', 84000, 50, 0, 1, 10, 14, true, 'muqavile', false, 'temirsiz', 'owner', [451, 452], { complex: 'xezri-residence' }],
   [1023, 'sale', 'menzil', 'bineqedi', 76000, 55, 0, 2, 5, 9, false, 'cixaris', true, 'orta', 'owner', [453, 454], {}],
   [1024, 'sale', 'ev', 'xezer', 199000, 150, 5, 4, 0, 2, false, 'cixaris', true, 'temirli', 'sahil-evleri', [455, 456], { status: 'sold' }],
+  [1025, 'sale', 'menzil', 'sebail', 151000, 48, 0, 1, 6, 16, true, 'muqavile', false, 'temirli', 'mavi-acar', [507, 505], { complex: 'lepe-park' }],
+  [1026, 'sale', 'menzil', 'sebail', 262000, 84, 0, 2, 12, 16, true, 'muqavile', false, 'temirli', 'owner', [508, 511], { complex: 'lepe-park' }],
 ];
 const DESC = {
   az: 'Bu, nümunə elandır. Ünvan, qiymət və məlumatlar uydurmadır, yalnız saytın necə işlədiyini göstərir.',

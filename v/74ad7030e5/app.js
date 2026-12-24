@@ -18,11 +18,11 @@ const href = makeHref(boot ? 'path' : 'hash');
 // The demo data is only downloaded by the static build; account screens only by the server one.
 const demo = boot ? null : (await import('./data.js')).data;
 // The posting form, the account screens and the distance data come only with the pages that use them.
-let post = null, account = null, geo = null, guide = null, server = null, me = null;
+let post = null, account = null, cx = null, places = null, geo = null, guide = null, server = null, me = null;
 const module = (name) => import(name).catch((e) => { window.again?.(); throw e; });
-const stylesheet = () => document.querySelector('link[href$="account.css"]') || new Promise((ok) => {
+const stylesheet = (file = 'account.css') => document.querySelector(`link[href$="${file}"]`) || new Promise((ok) => {
   const link = document.createElement('link');
-  link.rel = 'stylesheet'; link.href = new URL('account.css', import.meta.url); link.onload = link.onerror = ok;
+  link.rel = 'stylesheet'; link.href = new URL(file, import.meta.url); link.onload = link.onerror = ok;
   document.head.append(link);
 });
 const needPost = async () => (post ??= await module('./post.js'));
@@ -40,6 +40,7 @@ const need = () => Promise.all([
   boot && ['kabinet', 'daxil-ol', 'idxal', 'admin'].includes(screen()) ? needAccount() : null,
   ['satiliq', 'kiraye'].includes(screen()) ? import('./guide.js').then((m) => { guide = m.guide; }).catch(() => {}) : null,
   ['elan', 'kompleks'].includes(screen()) ? import('./geo.js').then((m) => { geo = m; }).catch(() => {}) : null,
+  screen() === 'kompleks' ? Promise.all([module('./complex.js').then((m) => { cx = m; }), stylesheet('complex.css'), import('./places.js').then((m) => { places = m.PLACES_NEAR; }).catch(() => {})]) : null,
 ]);
 async function refresh() {
   const [{ user, ...data }] = await Promise.all([api('data'), need()]);
@@ -60,14 +61,14 @@ function route() {
 
 function context() {
   if (boot) {
-    const ctx = { ...route(), href, asset: '/', geo, guide, api: true, user: user(), me, mine: [], data: server, ...state };
-    ctx.routes = { 'elan-ver': () => post.postPage(ctx), kabinet: () => account.cabinet(ctx), 'daxil-ol': () => account.loginPage(ctx), idxal: () => account.importPage(ctx), admin: () => account.adminPage(ctx) };
+    const ctx = { ...route(), href, asset: '/', geo, places, guide, api: true, user: user(), me, mine: [], data: server, ...state };
+    ctx.routes = { kompleks: (id) => cx.complexPage(ctx, id), 'elan-ver': () => post.postPage(ctx), kabinet: () => account.cabinet(ctx), 'daxil-ol': () => account.loginPage(ctx), idxal: () => account.importPage(ctx), admin: () => account.adminPage(ctx) };
     return ctx;
   }
   const mine = store.get('mine', []);
   const own = mine.filter((m) => m.status === 'active' || m.status === 'sold' || m.status === 'rented');
-  const ctx = { ...route(), href, asset: '', geo, guide, user: user(), mine, data: { ...demo, listings: [...own, ...demo.listings] }, ...state };
-  ctx.routes = { 'elan-ver': () => post.postPage(ctx), kabinet: () => post.cabinetPage(ctx) };
+  const ctx = { ...route(), href, asset: '', geo, places, guide, user: user(), mine, data: { ...demo, listings: [...own, ...demo.listings] }, ...state };
+  ctx.routes = { kompleks: (id) => cx.complexPage(ctx, id), 'elan-ver': () => post.postPage(ctx), kabinet: () => post.cabinetPage(ctx) };
   return ctx;
 }
 
@@ -94,6 +95,7 @@ function show(keepScroll) {
   lastPath = path;
   setupMaps();
   onScroll(); watchVideos(); morePictures();
+  if (ctx.path.startsWith('kompleks/')) cx?.mount(root, !moving());
   // Only the listing's owner and the admin make a video from it.
   root.querySelectorAll('[data-action="video"]').forEach((b) => (b.hidden = !(ctx.me?.admin || ctx.me?.own?.includes(+b.dataset.id))));
 }
@@ -538,6 +540,7 @@ root.addEventListener('input', (e) => {
   const form = e.target.closest('form');
   if (form?.hasAttribute('data-live') && e.target.type === 'number') root.querySelector('[data-found]').innerHTML = foundText(ctx.lang, filterListings(ctx.data.listings, searchParams(form)).length);
   if (form?.dataset.form === 'post' && e.target.type !== 'file') readPost(form);
+  if (form?.dataset.form === 'cx-pay') cx.calc(form);
   if (form?.dataset.form === 'mortgage') {
     const v = Object.fromEntries(new FormData(form));
     form.querySelector('output').textContent = `${num(mortgage(+form.dataset.price, +v.down, +v.years, +v.rate))} ₼`;
@@ -597,6 +600,7 @@ root.addEventListener('click', async (e) => {
   }
   if (action === 'drop-search') { const list = store.get('searches', []); list.splice(+i, 1); store.set('searches', list); show(true); }
   if (action === 'phone') el.outerHTML = `<a class="phone-shown" href="tel:${esc(el.dataset.phone)}">${esc(el.dataset.phone.replace(/^(\+994)(\d\d)(\d{3})(\d\d)(\d\d)$/, '$1 $2 $3 $4 $5'))}</a>`;
+  if (action.startsWith('cx-')) { e.preventDefault(); cx.act(action, el, !moving()); }
   if (action === 'tip') toast(el.dataset.tip);
   if (action === 'report' && boot) (await needAccount()).reportDialog(+id);
   else if (action === 'report') toast(T('Sınaq versiyasında şikayət göndərilmir. Bu düymə lokal versiyada admin növbəsinə yazır.', 'В тестовой версии жалоба не отправляется. В локальной версии она попадает к администратору.'));
