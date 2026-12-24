@@ -24,9 +24,16 @@ export const INFO = {
 };
 export const infoLinks = (ctx, keys = Object.keys(INFO)) => keys.map((k) => `<a href="${ctx.href(ctx.lang, k)}">${tr(ctx.lang)(...INFO[k])}</a>`).join('');
 
+// Every legal statement on /tehlukesiz-alis names its official source; all of them were read on 24.12.2026.
+const out = (url, text) => `<a href="${url}" target="_blank" rel="noopener">${text}</a>`;
+const ASAN_URL = 'https://asan.gov.az/az/service/asan-xidmetler/notariat-fealiyyeti/eqdlerin-ve-etibarnamelerin-tesdiq-edilmesi/dasinmaz-emlakin-alqi-satqi-mueqavilesinin-tesdiqi';
+const ASAN = (T) => out(ASAN_URL, T('mənbə: ASAN xidmət', 'источник: ASAN xidmət'));
+const EMLAK = (T) => out('https://emlak.gov.az/az/page/view/43', T('mənbə: Əmlak Məsələləri Dövlət Xidməti', 'источник: Госслужба по вопросам имущества'));
+
 // A page is { lead, desc, parts: [[heading, ...blocks]] }. A string block is a paragraph, an array is a list.
 const PAGES = {
   haqqimizda: (T, a) => ({
+    title: T('Haqqımızda: pulsuz əmlak portalı', 'О нас: бесплатный портал недвижимости'),
     lead: T('Unvanim.az Azərbaycanda ev, torpaq və obyekt elanları üçün pulsuz portaldır.', 'Unvanim.az — бесплатный портал объявлений о жилье, земле и коммерческой недвижимости в Азербайджане.'),
     desc: T('Unvanim.az nədir, kimlər üçündür və necə işləyir: pulsuz əmlak elanları, avtomatik yoxlama, xəritə.', 'Что такое Unvanim.az, для кого он и как работает: бесплатные объявления о недвижимости, автоматическая проверка, карта.'),
     parts: [
@@ -52,7 +59,7 @@ const PAGES = {
     desc: T('Unvanim.az haqqında suallar: elan vermək pulsuzdurmu, elan nə qədər qalır, niyə geri qayıdır, necə silinir.', 'Вопросы об Unvanim.az: бесплатно ли размещение, сколько висит объявление, почему его возвращают и как удалить.'),
     faq: [
       [T('Elan vermək pulludur?', 'Размещение платное?'), T('Xeyr. Elan vermək, düzəltmək və yeniləmək pulsuzdur. Ödənişli paket yoxdur.', 'Нет. Размещение, изменение и продление бесплатны. Платных пакетов нет.')],
-      [T('Elan vermək üçün nə lazımdır?', 'Что нужно для объявления?'), T('Əmlakın növü, rayon, ünvan, qiymət, sahə, ən azı bir şəkil, adınız və Azərbaycan mobil nömrəniz. Mənzil və ev üçün otaq sayı da lazımdır. Bir elana 10 şəkilə qədər əlavə etmək olar.', 'Тип недвижимости, район, адрес, цена, площадь, хотя бы одно фото, имя и мобильный номер Азербайджана. Для квартиры и дома нужно ещё число комнат. В одно объявление можно добавить до 10 фото.')],
+      [T('Elan vermək üçün nə lazımdır?', 'Что нужно для объявления?'), T(`Əmlakın növü, rayon, ünvan, qiymət, sahə, ən azı bir şəkil, adınız və Azərbaycan mobil nömrəniz. Mənzil və ev üçün otaq sayı da lazımdır. Bir elana ${DEFAULTS.photos} şəkilə qədər əlavə etmək olar.`, `Тип недвижимости, район, адрес, цена, площадь, хотя бы одно фото, имя и мобильный номер Азербайджана. Для квартиры и дома нужно ещё число комнат. В одно объявление можно добавить до ${DEFAULTS.photos} фото.`)],
       [T('Elan nə vaxt yayımlanır?', 'Когда объявление появится?'), T('Yoxlamadan problemsiz keçən elan dərhal yayımlanır. Şübhəli bir şey varsa, əvvəlcə admin baxır.', 'Если проверка прошла без замечаний, объявление публикуется сразу. Если что-то вызвало сомнение, сначала его смотрит администратор.')],
       [T('Elanım niyə geri qayıtdı?', 'Почему объявление вернулось?'), T(`Səbəb elanın yanında yazılır, məsələn şəkil yoxdur və ya qiymət səhvdir. Düzəldib yenidən göndərin. Bütün səbəblər ${a('qaydalar', 'qaydalar səhifəsindədir')}.`, `Причина написана рядом с объявлением: например, нет фото или ошибка в цене. Исправьте и отправьте снова. Все причины есть ${a('qaydalar', 'в правилах')}.`)],
       [T('Elan nə qədər qalır?', 'Сколько висит объявление?'), T(`${cfg.expireDays} gün. Əmlak hələ aktualdırsa, elanı «Mənim elanlarım» bölməsində pulsuz yeniləyin.`, `${cfg.expireDays} дней. Если предложение ещё актуально, продлите его бесплатно в разделе «Мои объявления».`)],
@@ -78,7 +85,7 @@ const PAGES = {
         T('Rayon və ünvan (ən azı 5 hərf).', 'Район и адрес (не меньше 5 символов).'),
         T('Qiymət və sahə. Torpaq üçün sahə sotla yazılır.', 'Цена и площадь. Для земли площадь указывают в сотках.'),
         T('Mənzil, ev və bağ üçün otaq sayı.', 'Для квартиры, дома и дачи — число комнат.'),
-        T('Ən azı 1, ən çoxu 10 şəkil.', 'От 1 до 10 фото.'),
+        T(`Ən azı 1, ən çoxu ${DEFAULTS.photos} şəkil.`, `От 1 до ${DEFAULTS.photos} фото.`),
         T('Adınız və Azərbaycan mobil nömrəsi, məsələn +994 50 234 56 78.', 'Имя и мобильный номер Азербайджана, например +994 50 234 56 78.')]],
       [T('Elan nə vaxt geri qayıdır', 'Когда объявление возвращается'), [
         T('Məcburi sahə boşdur və ya telefon düzgün deyil.', 'Не заполнено обязательное поле или неверный телефон.'),
@@ -161,12 +168,27 @@ const PAGES = {
         T('Gündüz gedin və mümkünsə yanınızda bir nəfər olsun.', 'Идите днём и, если можно, не одни.'),
         T('Su, işıq, qaz, istilik və rütubəti yoxlayın. Qonşulardan soruşun.', 'Проверьте воду, свет, газ, отопление и сырость. Поговорите с соседями.'),
         T('Sahəni, mərtəbəni və ünvanı elandakı məlumatla tutuşdurun.', 'Сверьте площадь, этаж и адрес с объявлением.')]],
-      [T('Alanda sənədlər', 'Документы при покупке'), [
-        T('Çıxarışı (kupça) görün: ünvan, sahə və sahibin adı uyğun gəlməlidir.', 'Посмотрите выписку (купчую): адрес, площадь и имя собственника должны совпадать.'),
-        T('Satanın şəxsiyyət vəsiqəsini sənəddəki adla tutuşdurun. Başqasının adından satırsa, notarial etibarnamə istəyin.', 'Сверьте удостоверение продавца с именем в документе. Если он продаёт от чужого имени, попросите нотариальную доверенность.'),
-        T('Əmlakın girovda və ya həbsdə olub-olmadığını, orada kimin qeydiyyatda olduğunu öyrənin.', 'Узнайте, нет ли залога или ареста и кто там зарегистрирован.'),
-        T('Çıxarış yoxdursa, bunun riskini əvvəlcə hüquqşünasla danışın.', 'Если выписки нет, сначала обсудите риск с юристом.'),
-        T('Alqı-satqı müqaviləsini notariusda bağlayın və əsas ödənişi orada razılaşdırın.', 'Договор купли-продажи заключайте у нотариуса и основную оплату согласуйте там же.')]],
+      [T('Ev alarkən hansı sənədləri yoxlamaq lazımdır?', 'Какие документы проверить при покупке?'), [
+        T(`<b>Çıxarış.</b> Əmlaka mülkiyyət hüququ daşınmaz əmlakın dövlət reyestrindən çıxarışla rəsmiləşdirilir (${EMLAK(T)}, 24-cü sual). Ünvanı, sahəni və sahibin adını elanla və satıcının şəxsiyyət vəsiqəsi ilə tutuşdurun.`, `<b>Выписка (чыхарыш).</b> Право собственности оформляется выпиской из государственного реестра недвижимости (${EMLAK(T)}, вопрос 24). Сверьте адрес, площадь и имя собственника с объявлением и удостоверением продавца.`),
+        T(`<b>Girov və həbs haqqında arayış.</b> Notariusda satış üçün dövlət reyestrindən əmlakın yüklü və ya həbsdə olub-olmadığını göstərən arayış tələb olunur (${ASAN(T)}). Onu satıcıdan istəyin.`, `<b>Справка о залоге и аресте.</b> Для продажи у нотариуса нужна справка из государственного реестра о том, есть ли обременение или арест (${ASAN(T)}). Попросите её у продавца.`),
+        T(`<b>Ərin və ya arvadın razılığı.</b> Sahib evlidirsə, nikah haqqında şəhadətnamə və həyat yoldaşının notarial təsdiqlənmiş razılığı lazımdır (${ASAN(T)}).`, `<b>Согласие супруга.</b> Если собственник в браке, нужны свидетельство о браке и нотариально заверенное согласие супруга (${ASAN(T)}).`),
+        T(`<b>Qeydiyyatda olanlar.</b> Həmin evdə qeydiyyatda olan yetkin ailə üzvlərinin notarial təsdiqlənmiş razılığı tələb olunur (${ASAN(T)}). Orada kimin qeydiyyatda olduğunu əvvəlcədən soruşun.`, `<b>Кто зарегистрирован.</b> Нужно нотариально заверенное согласие совершеннолетних членов семьи, зарегистрированных в этом жилье (${ASAN(T)}). Заранее спросите, кто там прописан.`),
+        T(`<b>Etibarnamə.</b> Sahibin yerinə başqası satırsa, notarial təsdiqlənmiş etibarnaməsi olmalıdır (${ASAN(T)}).`, `<b>Доверенность.</b> Если вместо собственника продаёт другой человек, у него должна быть нотариальная доверенность (${ASAN(T)}).`)],
+        T('Çıxarış yoxdursa, bunun riskini ödənişdən əvvəl hüquqşünasla danışın.', 'Если выписки нет, до оплаты обсудите риск с юристом.')],
+      [T('Kupça ilə çıxarışın fərqi nədir?', 'Чем купчая отличается от выписки?'),
+        T(`«Kupça» gündəlik danışıqda evin sənədinə verilən addır. Bu gün mülkiyyət hüququnu təsdiq edən sənəd dövlət reyestrindən çıxarışdır (${EMLAK(T)}, 24-cü sual). Satıcı «kupçası var» deyirsə, hansı sənədi nəzərdə tutduğunu soruşun və çıxarışı görün.`, `«Купчая» это обиходное название документа на жильё. Сегодня право собственности подтверждает выписка из государственного реестра (${EMLAK(T)}, вопрос 24). Если продавец говорит «есть купчая», спросите, какой документ он имеет в виду, и посмотрите выписку.`)],
+      [T('Elektron çıxarışı necə yoxlamaq olar?', 'Как проверить электронную выписку?'), { steps: [
+        T(`${out('https://www.e-services.economy.gov.az/', 'e-services.economy.gov.az')} saytını açın.`, `Откройте сайт ${out('https://www.e-services.economy.gov.az/', 'e-services.economy.gov.az')}.`),
+        T('«Elektron çıxarışın yoxlanması» xidmətini seçin.', 'Выберите услугу «Elektron çıxarışın yoxlanması» (проверка электронной выписки).'),
+        T('Çıxarışdakı «Qeydiyyat nömrəsi» və «Reyestr nömrəsi»ni yazın və nəticəni əlinizdəki sənədlə tutuşdurun.', 'Введите номера «Qeydiyyat nömrəsi» и «Reyestr nömrəsi» из выписки и сверьте результат с документом.')] },
+        T(`Qayda rəsmi cavablardadır: ${EMLAK(T)}.`, `Порядок описан в официальных ответах: ${EMLAK(T)}.`)],
+      [T('Beh verəndə', 'Если даёте задаток'),
+        T(`Daşınmaz əmlakın satışı ilə bağlı beh razılaşması notariat qaydasında təsdiqlənməlidir (${out('https://meclis.gov.az/documents/651-VIQD.pdf', 'Mülki Məcəlləyə dəyişiklik, 651-VIQD')}). Əldən-ələ beh verməyin, məbləği və qaytarılma şərtini müqaviləyə yazdırın.`, `Соглашение о задатке при продаже недвижимости должно быть заверено нотариусом (${out('https://meclis.gov.az/documents/651-VIQD.pdf', 'изменения в Гражданский кодекс, 651-VIQD')}). Не передавайте задаток из рук в руки, а сумму и условия возврата внесите в договор.`)],
+      [T('Yeni tikilidə mənzil alanda', 'Если покупаете в новостройке'), [
+        T(`<b>Şirkətdən (MMC) alırsınızsa:</b> bina əvvəlcə şirkətin adına dövlət qeydiyyatından keçməlidir, sonra notarial satış müqaviləsi əsasında sizə çıxarış verilir (${EMLAK(T)}, 8-ci sual).`, `<b>У компании (ООО, MMC):</b> сначала здание должно быть зарегистрировано на компанию, затем по нотариальному договору купли-продажи вам выдают выписку (${EMLAK(T)}, вопрос 8).`),
+        T(`<b>Kooperativdən (MTK) alırsınızsa:</b> binanın istismara qəbul olunduğunu yoxlayın. Çıxarış üçün iki sənəd lazımdır: mənzilin verilməsi barədə üzvlərin yığıncağının qərarı və borcun olmadığını göstərən maliyyə arayışı (${EMLAK(T)}, 9-cu sual).`, `<b>У кооператива (ЖСК, MTK):</b> проверьте, принят ли дом в эксплуатацию. Для выписки нужны два документа: решение собрания членов о выдаче квартиры и финансовая справка об отсутствии долга (${EMLAK(T)}, вопрос 9).`)]],
+      [T('Müqavilə və qeydiyyat', 'Договор и регистрация'),
+        T(`Alqı-satqı müqaviləsini notariusda bağlayın və əsas ödənişin nə vaxt ediləcəyini orada razılaşdırın. Notarial müqavilə hüququn dövlət qeydiyyatı üçün ərizə sayılır, qeydiyyat onun elektron surəti əsasında aparılır (${out('https://meclis.gov.az/documents/651-VIQD.pdf', '651-VIQD')}). Dövlət rüsumunun məbləği ${out(ASAN_URL, 'ASAN xidmətin səhifəsindədir')}.`, `Договор купли-продажи заключайте у нотариуса и там же согласуйте, когда передаётся основная сумма. Нотариальный договор считается заявлением на государственную регистрацию права, её проводят по его электронной копии (${out('https://meclis.gov.az/documents/651-VIQD.pdf', '651-VIQD')}). Размер пошлины указан ${out(ASAN_URL, 'на странице ASAN xidmət')}.`)],
       [T('Kirayədə', 'При аренде'), [
         T('Kirayə verənin sahib olduğunu və ya sahibin razılığını sənədlə yoxlayın.', 'Проверьте по документам, что сдаёт собственник или что он согласен.'),
         T('Yazılı müqavilə bağlayın: məbləğ, müddət, depozit, kommunal ödənişlər.', 'Заключите письменный договор: сумма, срок, депозит, коммунальные платежи.'),
@@ -187,7 +209,7 @@ const PAGES = {
         T('Hər elan üçün baxış, zəng və WhatsApp sayı.', 'Число просмотров, звонков и переходов в WhatsApp по каждому объявлению.'),
         T('Elanın şəkillərindən sosial şəbəkə üçün hazır şəkil və qısa video.', 'Готовая картинка и короткое видео для соцсетей из фото объявления.')]],
       [T('Agentlik necə qoşulur', 'Как подключиться агентству'), { steps: [
-        T(`${a('daxil-ol', 'Hesab açın', { new: 1, kind: 'agency' })} və «Agentlik» növünü seçin.`, `${a('daxil-ol', 'Создайте аккаунт', { new: 1, kind: 'agency' })} и выберите вид «Агентство».`),
+        T(`${a('daxil-ol', 'Hesab açın')} və «Agentlik» növünü seçin.`, `${a('daxil-ol', 'Создайте аккаунт')} и выберите вид «Агентство».`),
         T('Agentliyin adını, telefonunu və rayonunu yazın.', 'Укажите название, телефон и район.'),
         T('Elanları bir-bir və ya Excel faylı ilə yükləyin. Hər elan eyni yoxlamadan keçir.', 'Добавьте объявления по одному или файлом Excel. Проверка для всех одна.')] }],
       [T('Tikinti şirkətləri və yaşayış kompleksləri', 'Застройщики и жилые комплексы'), [
@@ -203,19 +225,19 @@ const PAGES = {
 const block = (b) => (typeof b === 'string' ? `<p>${b}</p>` : b.steps ? `<ol>${b.steps.map((x) => `<li>${x}</li>`).join('')}</ol>` : `<ul>${b.map((x) => `<li>${x}</li>`).join('')}</ul>`);
 
 // Tools from views.js come in as arguments, so the two files do not import each other.
-export function infoPage(ctx, key, { crumbs, head, icon }) {
+export function infoPage(ctx, key, { crumbs, head, icon, goForm }) {
   const T = tr(ctx.lang), title = T(...INFO[key]);
   const a = (path, text, q) => `<a href="${ctx.href(ctx.lang, path, q)}">${text}</a>`;
   let p, main;
   if (key === 'elaqe') {
-    p = { lead: T('Sual, təklif və ya şikayət üçün yazın. WhatsApp ən rahat yoldur.', 'Пишите с вопросами, предложениями и жалобами. Удобнее всего WhatsApp.'), desc: T('Unvanim.az ilə əlaqə: telefon, WhatsApp, Instagram, TikTok və YouTube.', 'Контакты Unvanim.az: телефон, WhatsApp, Instagram, TikTok и YouTube.') };
+    p = { lead: T('Sual, təklif və ya şikayət üçün yazın. WhatsApp ən rahat yoldur.', 'Пишите с вопросами, предложениями и жалобами. Удобнее всего WhatsApp.'), desc: T('Unvanim.az ilə əlaqə: telefon, WhatsApp, Instagram, TikTok və YouTube.', 'Контакты Unvanim.az: телефон, WhatsApp, Instagram, TikTok и YouTube. Напишите нам.') };
     main = `<div class="reach"><a href="${WA}" rel="noopener">${icon.wa}<span>WhatsApp<b>${PHONE}</b></span></a><a href="tel:${OWN_PHONE}">${icon.phone}<span>${T('Zəng', 'Звонок')}<b>${PHONE}</b></span></a>${SOCIAL.map(([n, u, h]) => `<a href="${u}" rel="noopener me">${MARK[n]}<span>${n}<b>${h}</b></span></a>`).join('')}</div>
 <section><h2>${T('Kimə yazmalı', 'Кому писать')}</h2><ul><li>${T('Konkret ev haqqında sualınız varsa, elandakı nömrəyə yazın: o, elan sahibinin nömrəsidir.', 'Если вопрос о конкретном объекте, пишите на номер в объявлении: это номер автора.')}</li><li>${T('Saytın işi, hesab, silinmə, əməkdaşlıq və şikayət üçün bizə yazın. Elana aiddirsə, onun nömrəsini (№) də göndərin.', 'По работе сайта, аккаунту, удалению, сотрудничеству и жалобам пишите нам. Если речь об объявлении, пришлите его номер (№).')}</li></ul></section>`;
   } else {
     p = PAGES[key](T, a, ctx.data.bot ?? DEFAULTS, ctx);
     main = p.faq ? `<div class="faq">${p.faq.map(([q, t], i) => `<details${i ? '' : ' open'}><summary><h2>${q}</h2></summary><p>${t}</p></details>`).join('')}</div>` : p.parts.map(([h, ...bs]) => `<section><h2>${h}</h2>${bs.map(block).join('')}</section>`).join('');
   }
-  const cta = p.cta ? `<p class="info-cta">${p.cta.map(([path, az, ru, q], i) => `<a class="btn${i ? '' : ' primary'}" href="${ctx.href(ctx.lang, path, q)}">${T(az, ru)}</a>`).join('')}</p>` : '';
+  const cta = p.cta ? `<p class="info-cta">${p.cta.map(([path, az, ru, q], i) => q ? goForm(ctx, path, q, T(az, ru), `btn${i ? '' : ' primary'}`) : `<a class="btn${i ? '' : ' primary'}" href="${ctx.href(ctx.lang, path)}">${T(az, ru)}</a>`).join('')}</p>` : '';
   const nav = Object.keys(INFO).map((k) => `<a href="${ctx.href(ctx.lang, k)}"${k === key ? ' aria-current="page"' : ''}>${T(...INFO[k])}</a>`).join('');
-  return { title: `${title} — Unvanim.az`, desc: p.desc, trail: [[title, key]], html: `${crumbs(ctx, [title])}<div class="info"><div class="prose">${head(title, esc(p.lead))}${p.note ? `<p class="note">${p.note}</p>` : ''}${main}${p.after ? `<p>${p.after}</p>` : ''}${cta}</div><nav class="info-nav" aria-label="${T('Məlumat', 'Информация')}">${nav}</nav></div>` };
+  return { title: `${p.title ?? title} | Unvanim.az`, desc: p.desc, trail: [[title, key]], html: `${crumbs(ctx, [title])}<div class="info"><div class="prose">${head(title, esc(p.lead))}${p.note ? `<p class="note">${p.note}</p>` : ''}${main}${p.after ? `<p>${p.after}</p>` : ''}${cta}</div><nav class="info-nav" aria-label="${T('Məlumat', 'Информация')}">${nav}</nav></div>` };
 }

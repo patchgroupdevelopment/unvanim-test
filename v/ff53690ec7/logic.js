@@ -89,3 +89,6 @@ export function mortgage(price, downPercent, years, rate) {
   if (loan <= 0 || m <= 0) return 0;
   return r ? (loan * r) / (1 - (1 + r) ** -m) : loan / m;
 }
+
+// An empty posting form.
+export const blank = () => ({ step: 0, deal: 'sale', type: '', district: '', address: '', lat: null, lon: null, land: { boundary: [] }, doc: '', price: '', area: '', sot: '', rooms: '', floor: '', floors: '', newBuild: '', repair: '', mortgage: '', complex: '', photos: [], hashes: [], text: '', kind: 'owner', agency: '', name: '', phone: '', agree: false, weekly: false });

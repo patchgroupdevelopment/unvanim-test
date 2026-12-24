@@ -43,7 +43,9 @@ export const num = (n) => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))
 // Decimal numbers in text are written with a comma; data and structured data keep the dot.
 export const dec = (n) => String(n).replace('.', ',');
 export const money = (lang, n, deal) => `${num(n)} ₼${deal === 'rent' ? (lang === 'ru' ? '/мес' : '/ay') : deal === 'daily' ? (lang === 'ru' ? '/сутки' : '/gün') : ''}`;
-export const date = (iso) => { const [y, m, d] = iso.slice(0, 10).split('-'); return `${d}.${m}.${y}`; };
+// The day in Baku (UTC+4 all year) of a moment, as YYYY-MM-DD. A value that is already a plain date stays as it is.
+export const bakuDay = (at = Date.now()) => (/^\d{4}-\d\d-\d\d$/.test(at) ? at : new Date(+new Date(at) + 4 * 36e5).toISOString().slice(0, 10));
+export const date = (iso) => { const [y, m, d] = bakuDay(iso).split('-'); return `${d}.${m}.${y}`; };
 export const slugify = (s) => String(s).replace(/İ/g, 'i').toLowerCase()
   .replace(/[əƏ]/g, 'e').replace(/[ıİ]/g, 'i').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ğ/g, 'g').replace(/ş/g, 's').replace(/ç/g, 'c')
   .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 70);
@@ -70,13 +72,16 @@ export const placeName = (lang, l) => {
 };
 // "Bilgəh q." and "пос. Бильгя" are shown as the plain name everywhere.
 export const plainPlace = (s) => String(s ?? '').replace(/\s+q(əs)?\.(?=\s*(,|$))/g, '').replace(/(^|,\s*)пос\.\s*/g, '$1').replace(/\.$/, '');
-export const listingTitle = (lang, l) => {
+const plainTitle = (lang, l) => {
   const T = tr(lang);
   const rooms = l.rooms && ['menzil', 'ev', 'bag', 'ofis'].includes(l.type) ? T(`${l.rooms} otaqlı `, `${l.rooms}-комн. `) : '';
   const kind = typeName(lang, l.type).toLowerCase();
-  const name = [`${rooms}${kind}`, sizeText(lang, l), placeName(lang, l)].filter(Boolean).join(', ');
-  return name.charAt(0).toUpperCase() + name.slice(1);
+  return [`${rooms}${kind}`, sizeText(lang, l), placeName(lang, l)].filter(Boolean).join(', ');
 };
+export const listingTitle = (lang, l) => { const name = plainTitle(lang, l); return name.charAt(0).toUpperCase() + name.slice(1); };
+// The heading of the listing page says first what is offered: "Satılır: 3 otaqlı mənzil, 123,5 m², Xırdalan".
+const OFFER = { sale: ['Satılır', 'Продаётся'], rent: ['Kirayə verilir', 'Сдаётся'], daily: ['Günlük kirayə', 'Посуточно'] };
+export const dealTitle = (lang, l) => `${OFFER[l.deal][lang === 'ru' ? 1 : 0]}: ${plainTitle(lang, l)}`;
 export const listingPath = (l) => `elan/${l.id}-${slugify(listingTitle('az', l))}`;
 
 // Link builder. Static test link uses hash routes; the server version uses real paths.

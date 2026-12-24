@@ -98,9 +98,3 @@ export async function makeVideo(l, lang, { asset = '', progress = () => {} } = {
   stream.getTracks().forEach((t) => t.stop());
   return { blob: new Blob(chunks, { type: type.split(';')[0] }), ext: type.startsWith('video/mp4') ? 'mp4' : 'webm', seconds: total };
 }
-
-// Caption for a social post. The text is only prepared: nothing is ever posted automatically.
-export function postText(l, lang, base) {
-  const T = tr(lang);
-  return `${T('Həftənin elanı', 'Объявление недели')}: ${listingTitle(lang, l)}\n${money(lang, l.price, l.deal)}\n${T('Ətraflı', 'Подробнее')}: ${base}/${lang}/elan/${l.id}\n#unvanim #emlak #baku`;
-}

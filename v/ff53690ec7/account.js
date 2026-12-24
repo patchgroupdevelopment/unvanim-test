@@ -2,19 +2,12 @@
 import { esc, tr, num, money, date, label, district, DISTRICTS, COMPLEX_STATUS, listingTitle, listingPath, slugify } from './core.js';
 import { message, isExpired } from './rules.js';
 import { photo, icon, head, emptyBox, listing } from './views.js';
-import { preparePhoto, blank } from './post.js';
-import { readXlsx, writeXlsx, HEADERS } from './xlsx.js';
-import { makeVideo, still, videoType, postText } from './video.js';
+import { preparePhoto } from './post.js';
+import { blank } from './logic.js';
+import { api } from './api.js';
 
 export const state = { me: null, admin: null, list: null, one: null, from: '', import: { rows: null, photos: {}, report: null, names: '' } };
 let app; // { boot, ctx(), go(path, query), refresh(), show(), toast(text), saveDraft(draft) }
-
-export async function api(path, body, { method, headers, raw } = {}) {
-  const res = await fetch('/api/' + path, { method: method ?? (body === undefined ? 'GET' : 'POST'), headers: { ...(body === undefined || raw ? {} : { 'content-type': 'application/json' }), ...headers }, body: body === undefined ? undefined : raw ? body : JSON.stringify(body) });
-  const out = await res.json().catch(() => ({ error: 'server' }));
-  if (!res.ok) throw Object.assign(new Error(out.error), { code: out.error, status: res.status });
-  return out;
-}
 
 const ERRORS = {
   confirmWrong: ['Təsdiq üçün yazdığınız uyğun gəlmir.', 'Подтверждение не совпадает.'], adminAccount: ['Admin hesabı buradan silinmir.', 'Аккаунт администратора здесь не удаляется.'],
@@ -45,6 +38,12 @@ const area = (name, text, value = '') => `<label class="wide"><span>${text}</spa
 const select = (name, text, pairs, cur) => `<label><span>${text}</span><select name="${name}">${pairs.map(([v, t]) => `<option value="${esc(v)}"${String(cur ?? '') === String(v) ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
 const btn = (action, text, id = '', cls = '') => `<button type="button" class="btn ${cls}" data-acc="${action}" data-id="${esc(id)}">${text}</button>`;
 const needSignIn = (ctx, title) => { const T = tr(ctx.lang); return page(title, emptyBox(icon.user, T('Elanlarınız, onların statistikası və düzəliş düymələri hesabınızdadır.', 'Ваши объявления, их статистика и кнопки для изменений находятся в аккаунте.'), `<a class="btn primary" href="${ctx.href(ctx.lang, 'daxil-ol')}">${T('Daxil ol', 'Войти')}</a><a class="btn" href="${ctx.href(ctx.lang, 'daxil-ol', { new: 1 })}">${T('Pulsuz hesab yarat', 'Создать аккаунт')}</a>`, T('Bu səhifə üçün hesaba daxil olun', 'Войдите, чтобы открыть эту страницу'))); };
+
+// Caption for a social post. The text is only prepared: nothing is ever posted automatically.
+function postText(l, lang, base) {
+  const T = tr(lang);
+  return `${T('Həftənin elanı', 'Объявление недели')}: ${listingTitle(lang, l)}\n${money(lang, l.price, l.deal)}\n${T('Ətraflı', 'Подробнее')}: ${base}/${lang}/elan/${l.id}\n#unvanim #emlak #baku`;
+}
 
 /* ---------- sign-in ---------- */
 export function loginPage(ctx) {
@@ -218,7 +217,8 @@ const save = (d, blob, name, T) => {
   box.querySelector('.share')?.addEventListener('click', () => navigator.share({ files: [file] }).catch(() => {}));
 };
 
-export function videoDialog(l) {
+export async function videoDialog(l) {
+  const { makeVideo, still, videoType } = await import('./video.js');
   const ctx = app.ctx(), T = tr(ctx.lang), can = !!videoType();
   const d = dialog(`<h2>${T('Elandan video', 'Видео из объявления')}</h2><p class="meta">${can ? T('Şəkilləriniz, qiymət və ünvanla qısa şaquli video. Brauzerinizdə hazırlanır, musiqisiz.', 'Короткое вертикальное видео из ваших фото с ценой и районом. Создаётся в браузере, без музыки.') : T('Bu brauzer video yaza bilmir. Əvəzinə hekayə üçün şəkil hazırlaya bilərsiniz.', 'Этот браузер не умеет записывать видео. Можно сделать картинку для сторис.')}</p>
 <p class="actions">${can ? `<button type="button" class="btn primary make-video">${T('Video hazırla', 'Сделать видео')}</button>` : ''}<button type="button" class="btn make-still">${T('Hekayə şəkli', 'Картинка для сторис')}</button></p><progress max="1" value="0" hidden></progress><div class="out"></div>`);
@@ -355,7 +355,7 @@ const ACTIONS = {
   weekly: (id) => act('admin/weekly', { id: id || null }),
   video: (id) => videoDialog(known(id)),
   'catalog-remove': async (ref) => { const [kind, id] = ref.split(':'); const T = tr(app.ctx().lang); if (!(await ask(T('Silinsin?', 'Удалить?'), T('Bu səhifə saytdan silinəcək.', 'Эта страница исчезнет с сайта.'), T('Sil', 'Удалить')))) return; await act('admin/catalog', { kind, remove: true, data: { id, name: id } }); app.go('admin', { tab: kind }); },
-  template: () => download(writeXlsx([HEADERS, ['1', 'Mənzil', 'Satış', 'Yasamal', 'İnşaatçılar metrosu yaxınlığı', '', '65', '2', '145000', 'Çıxarış', 'Nümunə sətir: öz mətninizi yazın.', 'Пример строки: напишите свой текст.', '+994 50 123 45 67', 'Ad', '1-1.jpg; 1-2.jpg']]), 'unvanim-sablon.xlsx'),
+  template: async () => { const { writeXlsx, HEADERS } = await import('./xlsx.js'); download(writeXlsx([HEADERS, ['1', 'Mənzil', 'Satış', 'Yasamal', 'İnşaatçılar metrosu yaxınlığı', '', '65', '2', '145000', 'Çıxarış', 'Nümunə sətir: öz mətninizi yazın.', 'Пример строки: напишите свой текст.', '+994 50 123 45 67', 'Ad', '1-1.jpg; 1-2.jpg']]), 'unvanim-sablon.xlsx'); },
   'check-import': () => runImport(true), 'run-import': () => runImport(false),
 };
 async function act(path, body) { await api(path, body); await app.refresh(); app.show(true); }
@@ -413,7 +413,7 @@ function bind() {
     if (!form) return;
     const im = state.import, T = tr(app.ctx().lang);
     try {
-      if (e.target.name === 'sheet') { const file = e.target.files[0]; if (!file) return; im.rows = await readXlsx(await file.arrayBuffer()); im.name = file.name; }
+      if (e.target.name === 'sheet') { const file = e.target.files[0]; if (!file) return; im.rows = await (await import('./xlsx.js')).readXlsx(await file.arrayBuffer()); im.name = file.name; }
       if (e.target.name === 'pictures') Object.assign(im.photos, await uploadAll([...e.target.files], form.querySelector('#import-progress')));
       im.report = null; app.show(true);
     } catch (err) { err.code ? fail(err) : app.toast(T('Fayl oxunmadı.', 'Файл не прочитан.')); }

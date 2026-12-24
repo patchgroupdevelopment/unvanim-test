@@ -1,5 +1,5 @@
 // Search pages with their own address: /az/satiliq/menzil/2-otaqli/xirdalan. Pure functions, used by the pages, the sitemap and the index rules.
-import { tr, num, dec, money, date, slugify, DISTRICTS, METRO_RU, SETTLEMENTS, townsOf, isLand, unitPrice } from './core.js';
+import { tr, num, dec, money, bakuDay, date, slugify, DISTRICTS, METRO_RU, SETTLEMENTS, townsOf, isLand, unitPrice } from './core.js';
 
 export const LAND_DEALS = { satiliq: ['Satılıq', 'на продажу'], kiraye: ['Kirayə', 'в аренду'] };
 // az plural, ru plural, short az, short ru, listing types, filter for the full search page
@@ -90,7 +90,7 @@ export function facts(lang, list) {
   out.push([T('Son yenilənmə', 'Обновлено'), date(newest(list))]);
   return out;
 }
-export const newest = (list) => list.map((l) => (l.updated ?? l.created).slice(0, 10)).sort().at(-1);
+export const newest = (list) => list.map((l) => bakuDay(l.updated ?? l.created)).sort().at(-1);
 export const priceText = (lang, list) => { const sale = list.filter((l) => l.deal === 'sale'), use = sale.length ? sale : list.filter((l) => l.deal === 'rent').length ? list.filter((l) => l.deal === 'rent') : list; return `${span(use.map((l) => l.price))} ${money(lang, 0, use[0].deal).slice(2)}`; };
 
 // Every page a listing appears on.
