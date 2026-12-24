@@ -112,3 +112,11 @@ export const SETTLEMENTS = {
   sebail: [['Badamdar', 'Бадамдар'], ['Bibiheybət', 'Биби-Эйбат']],
   nizami: [['Keşlə', 'Кешля']],
 };
+
+// Pages of one person. Search never sees them, and the visitor counter is never on them.
+export const PRIVATE = ['kabinet', 'daxil-ol', 'idxal', 'admin', 'secilmisler', 'muqayise'];
+// The posting form is open to all, but what is typed there is personal, so it is not counted either.
+export const uncounted = (path) => [...PRIVATE, 'elan-ver'].includes(path.split('/')[0]);
+// Cloudflare Web Analytics. These are public values of the snippet, one per address; any other address counts nothing.
+const COUNTERS = { 'unvanim.az': '481d1f7ff6414db28d188a42fcaa9501', 'www.unvanim.az': '481d1f7ff6414db28d188a42fcaa9501', 'patchgroupdevelopment.github.io': 'ccbb8c91bd4246d29949ca016d1ff0dd' };
+export const counterToken = (host) => (Object.hasOwn(COUNTERS, host) ? COUNTERS[host] : null);

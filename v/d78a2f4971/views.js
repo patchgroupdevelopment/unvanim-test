@@ -32,7 +32,7 @@ export function photo(ctx, p, alt, eager, sizes = '(max-width:760px) 100vw, 640p
   return `<span class="ph"><img src="${src(ctx, p, 960)}" srcset="${set}" sizes="${sizes}" width="${m.w}" height="${m.h}" alt="${esc(alt)}"${m.x != null ? ` style="object-position:${m.x}% ${m.y}%"` : ''}${lazy} decoding="async">${m.c ? `<small class="credit">${esc(m.c)}</small>` : ''}</span>`;
 }
 
-const svg = (d, cls = '') => `<svg viewBox="0 0 24 24" aria-hidden="true"${cls ? ` class="${cls}"` : ''}>${d}</svg>`;
+export const svg = (d, cls = '') => `<svg viewBox="0 0 24 24" aria-hidden="true"${cls ? ` class="${cls}"` : ''}>${d}</svg>`;
 Object.assign(icon, {
   search: svg('<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/>'),
   user: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.500 4-6.500 8-6.500s7 2 8 6.500"/>'),
@@ -116,7 +116,7 @@ const opt = (v, text, cur) => `<option value="${esc(v)}"${String(cur ?? '') === 
 const options = (ctx, map, cur, any) => opt('', any, cur) + Object.keys(map).map((k) => opt(k, label(ctx.lang, map, k), cur)).join('');
 const districtOptions = (ctx, cur) => opt('', tr(ctx.lang)('Bütün rayonlar', 'Все районы'), cur) + DISTRICTS.map((d) => opt(d.slug, d[ctx.lang], cur)).join('');
 export const sample = (ctx, l) => (l.demo ? `<span class="tag sample">${tr(ctx.lang)('Nümunə', 'Пример')}</span>` : '');
-const active = (ctx) => ctx.data.listings.filter((l) => !l.status || l.status === 'active');
+export const active = (ctx) => ctx.data.listings.filter((l) => !l.status || l.status === 'active');
 // Every empty screen says what is missing and offers the next step.
 export const emptyBox = (ico, text, actions = '', title = '') => `<div class="empty"><span class="empty-ico">${ico}</span>${title ? `<h2>${title}</h2>` : ''}<p>${text}</p>${actions ? `<div class="actions">${actions}</div>` : ''}</div>`;
 const empty = (ctx, text, path = 'elanlar') => emptyBox(icon.search, text, `<a class="btn" href="${ctx.href(ctx.lang, path)}">${path === 'yeni-tikililer' ? tr(ctx.lang)('Bütün komplekslər', 'Все комплексы') : tr(ctx.lang)('Bütün elanlar', 'Все объявления')}</a>`);
@@ -125,13 +125,13 @@ export const head = (title, sub = '') => `<header class="page-head"><h1>${esc(ti
 // meant for search engines. A filter that has a page of its own (see landing.js) gets a normal link instead.
 export const goForm = (ctx, path, query, inner, cls = 'btn', attrs = '', lang = ctx.lang) => `<form class="go-form" data-form="go" method="get" action="${ctx.href(lang, path)}">${Object.entries(query).filter(([, v]) => v !== '' && v != null && v !== false).map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join('')}<button class="${cls}"${attrs}>${inner}</button></form>`;
 export const crumbs = (ctx, ...items) => `<nav class="crumbs" aria-label="breadcrumb"><a href="${ctx.href(ctx.lang)}">${tr(ctx.lang)('Ana səhifə', 'Главная')}</a>${items.map(([t, p]) => (p != null ? `<a href="${ctx.href(ctx.lang, p)}">${esc(t)}</a>` : `<span>${esc(t)}</span>`)).join('')}</nav>`;
-const metres = (ctx, m) => (m < 1000 ? `${m} ${tr(ctx.lang)('m', 'м')}` : `${(m / 1000).toFixed(1).replace('.', ',')} ${tr(ctx.lang)('km', 'км')}`);
+export const metres = (ctx, m) => (m < 1000 ? `${m} ${tr(ctx.lang)('m', 'м')}` : `${(m / 1000).toFixed(1).replace('.', ',')} ${tr(ctx.lang)('km', 'км')}`);
 // Straight-line distances; an approximate point gives none.
-function nearList(ctx, item) {
+export function nearList(ctx, item) {
   const T = tr(ctx.lang), d = ctx.geo && item.lat && !item.approx ? distances(item, ctx.geo) : {};
   return [d.metro && [`${T('Metro', 'Метро')} ${metroName(ctx.lang, d.metro.az)}`, d.metro.m], d.sea && [T('Dəniz', 'Море'), d.sea], d.road && [T('Əsas yol', 'Главная дорога'), d.road]].filter(Boolean);
 }
-const mapBox = (points, extra = '') => `<div class="map" data-map='${esc(JSON.stringify(points))}' ${extra}></div>`;
+export const mapBox = (points, extra = '') => `<div class="map" data-map='${esc(JSON.stringify(points))}' ${extra}></div>`;
 const mapPanel = (ctx, points) => (points.length ? `<section class="panel"><h2>${tr(ctx.lang)('Xəritədə', 'На карте')}</h2>${mapBox(points)}</section>` : '');
 // Only what was really answered: a floor, the height of the building, or both.
 const floorRow = (ctx, l) => {
@@ -141,7 +141,7 @@ const floorRow = (ctx, l) => {
 export const points = (ctx, list) => list.filter((l) => l.lat).map((l) => ({ id: l.id, lat: l.lat, lon: l.lon, p: money(ctx.lang, l.price, l.deal), t: `${money(ctx.lang, l.price, l.deal)} · ${listingTitle(ctx.lang, l)}`, u: ctx.href(ctx.lang, listingPath(l)), name: listingTitle(ctx.lang, l), demo: !!l.demo,
   facts: [l.rooms ? `${l.rooms} ${tr(ctx.lang)('otaq', 'комн.')}` : '', sizeText(ctx.lang, l), placeMore(ctx, l)].filter(Boolean).join(' · '),
   img: typeof l.photos?.[0] === 'number' ? src(ctx, l.photos[0], 480) : l.photos?.[0] ?? '' }));
-const complexPoints = (ctx, list) => list.map((c) => ({ lat: c.lat, lon: c.lon, t: cname(c), u: ctx.href(ctx.lang, 'kompleks/' + c.id) }));
+export const complexPoints = (ctx, list) => list.map((c) => ({ lat: c.lat, lon: c.lon, t: cname(c), u: ctx.href(ctx.lang, 'kompleks/' + c.id) }));
 
 export function checkedBadge(ctx) {
   const T = tr(ctx.lang);
@@ -169,7 +169,7 @@ ${badge ? `<span class="tags">${badge}</span>` : ''}${l.video ? `<span class="v-
 <p class="meta">${esc(second)}</p>
 <p class="price"><b>${money(ctx.lang, l.price, l.deal)}</b>${l.priceOld > l.price ? ` <s>${num(l.priceOld)} ₼</s>` : ''}</p></div></article>`;
 }
-const grid = (ctx, list, carousel, wide, first) => `${first ? `<h2 class="sr">${tr(ctx.lang)('Elanlar', 'Объявления')}</h2>` : ''}<div class="grid${first ? ' first' : ''}">${list.map((l, i) => card(ctx, l, carousel, wide, first ? i : -1)).join('')}</div>`;
+export const grid = (ctx, list, carousel, wide, first) => `${first ? `<h2 class="sr">${tr(ctx.lang)('Elanlar', 'Объявления')}</h2>` : ''}<div class="grid${first ? ' first' : ''}">${list.map((l, i) => card(ctx, l, carousel, wide, first ? i : -1)).join('')}</div>`;
 
 export function waLink(ctx, l) {
   const T = tr(ctx.lang);
@@ -179,15 +179,20 @@ export function waLink(ctx, l) {
 
 // Sample complexes carry "(Nümunə)" in the name; the page shows it once, as a label.
 export const cname = (c) => c.name.replace(' (Nümunə)', '');
-const initial = (name) => (name.split('"')[1] || name).trim().slice(0, 1).toUpperCase();
+export const initial = (name) => (name.split('"')[1] || name).trim().slice(0, 1).toUpperCase();
 const verified = (ctx, a) => (a.verified ? `<span class="tag checked">✓ ${a.demo ? tr(ctx.lang)('Yoxlanılıb (nümunə)', 'Проверено (пример)') : tr(ctx.lang)('Yoxlanılıb', 'Проверено')}</span>` : '');
 const elan = (ctx, n) => `${n} ${tr(ctx.lang)('elan', n % 10 === 1 && n % 100 !== 11 ? 'объявление' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'объявления' : 'объявлений')}`;
 
-function complexCard(ctx, c, wide) {
+export function complexCard(ctx, c, wide) {
   const T = tr(ctx.lang), u = ctx.href(ctx.lang, 'kompleks/' + c.id);
   return `<article class="card complex"><div class="card-media"><div class="car"><a href="${u}">${photo(ctx, c.photos[0], c.name, false, wide ? WIDE : '(max-width:760px) 60vw, 265px', 20 / 19)}</a></div><span class="tags">${c.demo ? sample(ctx, c) : `<span class="tag">${label(ctx.lang, COMPLEX_STATUS, c.status)}</span>`}</span></div>
 <div class="card-body"><h3><a href="${u}">${esc(cname(c))}</a></h3><p class="meta">${district(c.district)[ctx.lang]}${c.metro ? ` · ${T('m.', 'м.')} ${esc(metroName(ctx.lang, c.metro))}` : ''} · ${label(ctx.lang, COMPLEX_STATUS, c.status)}</p>
 <p class="price">${T('', '<span>от</span> ')}<b>${num(c.priceFrom)} ₼/m²</b>${T(' <span>başlayaraq</span>', '')}</p></div></article>`;
+}
+// Showcase card of a complex: a large picture with the name on it.
+export function showCard(ctx, c) {
+  const T = tr(ctx.lang), pic = c.cover ?? c.photos?.[0];
+  return `<a class="show-card" href="${ctx.href(ctx.lang, 'kompleks/' + c.id)}">${pic == null ? '' : photo(ctx, pic, '', false, '(max-width:959px) 80vw, 33vw', 0.85)}${c.demo ? sample(ctx, c) : ''}<div><h3>${esc(cname(c).replace(/^["«]|["»]$/g, ''))}</h3><p>${district(c.district)[ctx.lang]}${c.metro ? ` · ${T('m.', 'м.')} ${esc(metroName(ctx.lang, c.metro))}` : ''}</p><p class="price">${c.priceFrom ? `<b>${T(`${num(c.priceFrom)} ₼/m²-dan`, `от ${num(c.priceFrom)} ₼/м²`)}</b>` : ''}<span>${label(ctx.lang, COMPLEX_STATUS, c.status)}</span></p></div></a>`;
 }
 const agencyCard = (ctx, a) => {
   const T = tr(ctx.lang), count = active(ctx).filter((l) => l.agency === a.id).length;
@@ -215,12 +220,12 @@ function home(ctx) {
   ].filter(([, , list, min]) => list.length >= min).map(([t, u, list], n) => row(ctx, t, u, list.map((l, i) => card(ctx, l, false, false, n ? -1 : i)), n ? '' : 'first'));
   const videos = own.filter((l) => l.video).sort((a, b) => a.id - b.id);
   const vids = videos.length >= 4 ? row(ctx, T('Videolu elanlar', 'Объявления с видео'), ['elanlar', { video: 1 }], videos.map((l) => videoCard(ctx, l)), 'videos') : '';
-  const cx = ctx.data.complexes.length >= 4 ? row(ctx, T('Yeni yaşayış kompleksləri', 'Новые жилые комплексы'), L('yeni-tikililer'), ctx.data.complexes.map((c) => complexCard(ctx, c)), 'five') : '';
+  const cx = ctx.data.complexes.length ? `<section class="block show"><div class="block-head"><h2><a href="${L('yeni-tikililer')}">${T('Yaşayış kompleksləri', 'Жилые комплексы')}<span>${icon.arrow}</span></a></h2></div><div class="cx-cards">${ctx.data.complexes.slice(0, 3).map((c) => showCard(ctx, c)).join('')}</div></section>` : '';
   const ag = ctx.data.agencies.length >= 3 ? `<section class="block"><div class="block-head"><h2><a href="${L('agentlikler')}">${T('Agentliklər', 'Агентства')}<span>${icon.arrow}</span></a></h2></div><div class="agencies">${ctx.data.agencies.slice(0, 3).map((a) => agencyCard(ctx, a)).join('')}</div></section>` : '';
   rows.splice(2, 0, vids);
   const html = `<nav class="m-tabs" aria-label="${T('Bölmələr', 'Разделы')}"><a href="${L('satiliq')}">${icon.sale}<span>${T('Alış', 'Купить')}</span></a><a href="${L('kiraye')}">${icon.rent}<span>${T('Kirayə', 'Снять')}</span></a><a href="${L('yeni-tikililer')}">${icon.build}<span>${T('Yeni tikililər', 'Новостройки')}</span></a><a href="${L('agentlikler')}">${icon.agency}<span>${T('Agentliklər', 'Агентства')}</span></a></nav>
 <h1 class="home-h1">${T('Bakı və Abşeronda ev, mənzil və torpaq elanları', 'Квартиры, дома и участки в Баку и на Абшероне')}</h1>
-${rows.join('')}${cx}${ag}
+${cx}${rows.join('')}${ag}
 ${topBlock(ctx)}
 <section class="block how"><h2>${T('Elan vermək pulsuzdur', 'Размещение бесплатно')}</h2><p>${T('Elanı yazırsınız, bot yoxlayır, alıcı birbaşa sizə zəng edir və ya WhatsApp-da yazır. VIP və reklam banneri yoxdur.', 'Вы заполняете объявление, бот проверяет, покупатель звонит или пишет вам напрямую. Без VIP и рекламных баннеров.')}</p><a class="btn primary" href="${L('elan-ver')}">${T('Pulsuz elan ver', 'Подать бесплатно')}</a></section>`;
   return { title: T('Unvanim.az: Bakıda əmlak, ev və mənzil satışı, kirayə', 'Недвижимость в Баку: продажа и аренда | Unvanim.az'), desc: T('Pulsuz əmlak portalı: Bakı və Abşeronda satılıq və kirayə mənzil, həyət evi, torpaq və obyekt elanları. Alıcı elan verənlə birbaşa danışır.', 'Бесплатный портал недвижимости: квартиры, дома, участки и объекты в Баку и на Абшероне. Покупатель говорит напрямую с автором объявления.'), html };
@@ -420,7 +425,7 @@ ${sel('year', T('Təhvil ili', 'Год сдачи'), opt('', T('Təhvil ili', '�
 ${sel('status', T('Status', 'Статус'), options(ctx, COMPLEX_STATUS, q.status, T('Status', 'Статус')))}
 <noscript><button class="btn primary">${T('Göstər', 'Показать')}</button></noscript>${Object.keys(q).length ? `<a class="link" href="${ctx.href(ctx.lang, 'yeni-tikililer')}">${T('Sıfırla', 'Сбросить')}</a>` : ''}</form>
 <div class="results cx"><div class="result-list"><p class="meta"><b data-count="${found.length}">${found.length}</b> ${T('kompleks', found.length === 1 ? 'комплекс' : found.length > 1 && found.length < 5 ? 'комплекса' : 'комплексов')}</p>
-${found.length ? `<div class="grid three">${found.map((c) => complexCard(ctx, c, true)).join('')}</div>` : empty(ctx, !ctx.data.complexes.length ? T('Hələ yaşayış kompleksi əlavə olunmayıb.', 'Жилых комплексов пока нет.') : T('Uyğun kompleks yoxdur. Filtrlərdən birini götürün.', 'Подходящих комплексов нет. Снимите один из фильтров.'), 'yeni-tikililer')}</div>
+${found.length ? `<div class="cx-cards two">${found.map((c) => showCard(ctx, c)).join('')}</div>` : empty(ctx, !ctx.data.complexes.length ? T('Hələ yaşayış kompleksi əlavə olunmayıb.', 'Жилых комплексов пока нет.') : T('Uyğun kompleks yoxdur. Filtrlərdən birini götürün.', 'Подходящих комплексов нет. Снимите один из фильтров.'), 'yeni-tikililer')}</div>
 ${found.length ? `<div class="result-map">${mapBox(complexPoints(ctx, found))}</div>` : ''}</div>`;
   return { title: `${title} | Unvanim.az`, desc: T(`Bakı və Abşeronda yeni tikililər: ${ctx.data.complexes.length} yaşayış kompleksi, m² qiyməti, təhvil tarixi və xəritə.`, `Новостройки Баку и Апшерона: ${ctx.data.complexes.length} жилых комплексов, цена за м², срок сдачи и карта.`), html, noindexVariant: Object.keys(q).length > 0 };
 }
@@ -430,29 +435,6 @@ const callButtons = (ctx, name, phone, demo, price = '') => {
   if (!phone) return '';
   return `<div class="contact-actions">${price ? `<b class="bar-price">${price}</b>` : ''}<a class="btn primary" href="tel:${phone}">${icon.phone}<span>${T('Zəng et', 'Позвонить')}</span></a><a class="btn wa" href="https://wa.me/${phone.slice(1)}?text=${encodeURIComponent((demo ? T('(Nümunə) ', '(Демо) ') : '') + T('Salam! ', 'Здравствуйте! ') + name)}" target="_blank" rel="noopener">${icon.wa}<span>WhatsApp</span></a></div>${demo ? `<p class="meta">${T('Nümunə nömrə: zəng getmir.', 'Демо-номер: звонок не пройдёт.')}</p>` : ''}`;
 };
-
-function complex(ctx, id) {
-  const T = tr(ctx.lang), c = ctx.data.complexes.find((x) => x.id === id);
-  if (!c) return notFound(ctx);
-  const dev = ctx.data.developers.find((x) => x.id === c.developer), list = active(ctx).filter((l) => l.complex === c.id), name = cname(c);
-  const from = (v) => T(`${num(v)} ₼-dan`, `от ${num(v)} ₼`);
-  const key = (i, v, k) => `<li>${i}<span><b>${v}</b><small>${k}</small></span></li>`;
-  const near = nearList(ctx, c);
-  const others = ctx.data.complexes.filter((x) => x.id !== c.id).sort((a, b) => (b.district === c.district) - (a.district === c.district)).slice(0, 4);
-  const html = `<div class="listing-page"><header class="listing-head"><div><h1>${esc(name)}</h1><p class="meta"><a href="${ctx.href(ctx.lang, 'rayon/' + c.district)}">${esc(district(c.district)[ctx.lang])}</a>${c.metro ? ` · ${T('m.', 'м.')} ${esc(metroName(ctx.lang, c.metro))}` : ''}</p>${c.demo ? `<p class="badges">${sample(ctx, c)}</p>` : ''}</div>
-<p class="actions"><button type="button" class="link" data-action="share" data-title="${esc(name)}">${icon.share}${T('Paylaş', 'Поделиться')}</button></p></header>
-${gallery(ctx, c.photos, name)}
-<div class="listing"><div class="listing-main">
-<ul class="keys">${key(icon.build, label(ctx.lang, COMPLEX_STATUS, c.status), T('Status', 'Статус'))}${key(icon.cal, c.handover.split('-').reverse().join('.'), T('Təhvil', 'Сдача'))}${key(icon.floor, c.floors, T('Mərtəbə', 'Этажей'))}${key(icon.grid, c.buildings, T('Bina', 'Корпусов'))}</ul>
-${pick(ctx.lang, c.about) ? `<section class="panel"><h2>${T('Kompleks haqqında', 'О комплексе')}</h2><p>${esc(pick(ctx.lang, c.about))}</p></section>` : ''}
-${c.layouts?.length ? `<section class="panel"><h2>${T('Planlar və qiymətlər', 'Планировки и цены')}</h2><ul class="plans">${c.layouts.map((p) => `<li><b>${p.rooms}${T(' otaqlı', '-комн.')}</b><span>${p.min}–${p.max} m²</span><strong>${from(p.min * c.priceFrom)}</strong></li>`).join('')}</ul><p class="meta">${T('Təxmini hesab: ən kiçik sahə × m² qiyməti.', 'Примерный расчёт: минимальная площадь × цена за м².')}</p></section>` : ''}
-<section class="panel"><h2>${T('Yerləşmə', 'Расположение')}</h2>${mapBox(complexPoints(ctx, [c]))}
-${near.length ? `<ul class="near">${near.map(([k, m]) => `<li><span>${esc(k)}</span><b>≈ ${metres(ctx, m)}</b></li>`).join('')}</ul><p class="meta">${T('Məsafələr xəritədən düz xətt üzrə hesablanıb.', 'Расстояния по прямой, рассчитаны по карте.')}</p>` : ''}</section>
-</div><aside class="contact"><p class="price">${T('', '<small>от</small> ')}<b>${num(c.priceFrom)} ₼/m²</b>${T(' <small>başlayaraq</small>', '')}</p>${dev ? `<a class="who" href="${ctx.href(ctx.lang, 'insaatcilar/' + dev.id)}"><span class="logo" aria-hidden="true">${esc(initial(dev.name))}</span><p><strong>${esc(dev.name)}</strong><span class="meta">${T('İnşaatçı', 'Застройщик')}</span></p></a>` : ''}${callButtons(ctx, name, c.phone, c.demo, `${num(c.priceFrom)} ₼/m²`)}</aside></div></div>
-<section class="block"><h2>${T('Bu kompleksdəki elanlar', 'Объявления в этом комплексе')}</h2>${list.length ? grid(ctx, list) : empty(ctx, T('Hələ elan yoxdur.', 'Объявлений пока нет.'))}</section>
-${others.length ? `<section class="block"><h2>${T('Başqa komplekslər', 'Другие комплексы')}</h2><div class="grid">${others.map((x) => complexCard(ctx, x)).join('')}</div></section>` : ''}`;
-  return { title: `${name} , ${district(c.district)[ctx.lang]} | Unvanim.az`, desc: clip(`${name}, ${district(c.district)[ctx.lang]}. ${from(c.priceFrom)}/m². ${pick(ctx.lang, c.about) ?? ''}`.trim(), 158, T('Qiymətlər, elanlar, telefon və xəritədə yer Unvanim.az-da.', 'Цены, объявления, телефон и место на карте на Unvanim.az.')), html, complex: c };
-}
 
 // Agency and developer pages share one layout: who they are on the left, what they offer on the right.
 function profile(ctx, { name, kind, badges, stats, address, phone, demo, about, body }) {
@@ -557,7 +539,7 @@ export function render(ctx) {
   const id = b.split('-')[0];
   const routes = {
     '': () => home(ctx), satiliq: () => landing(ctx), kiraye: () => landing(ctx), elanlar: () => search(ctx), xerite: () => search(ctx, true), elan: () => listing(ctx, id),
-    'yeni-tikililer': () => complexes(ctx), kompleks: () => complex(ctx, b), insaatcilar: () => developer(ctx, b),
+    'yeni-tikililer': () => complexes(ctx), insaatcilar: () => developer(ctx, b),
     agentlikler: () => agencies(ctx), agentlik: () => agency(ctx, b), rayon: () => districtPage(ctx, b),
     secilmisler: () => favorites(ctx), muqayise: () => compare(ctx), ...Object.fromEntries(Object.keys(INFO).map((k) => [k, () => infoPage(ctx, k, { crumbs, head, icon, goForm })])),
     'daxil-ol': () => localOnly(ctx, tr(ctx.lang)('Daxil ol', 'Войти')),

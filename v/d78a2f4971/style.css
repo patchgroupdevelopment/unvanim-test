@@ -520,3 +520,19 @@ html:not(.pics) main :is(.first .track>:nth-child(-n+6),.first.grid>:nth-child(-
 .guide{max-width:76ch;line-height:1.65}.guide h2{font-size:1.3rem;margin:0 0 12px}.guide>p{margin:0 0 14px}
 .guide .faq h3{font-size:1.02rem;margin:0}.guide .faq{margin-top:22px}
 .src{color:var(--soft);font-size:.9em}
+
+/* residential complexes: showcase cards on the home page, the list and other complexes */
+.cx-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(12px,1.400vw,22px)}
+.show-card{position:relative;display:block;aspect-ratio:4/4.700;max-height:620px;width:100%;border-radius:26px;overflow:hidden;color:#fff;text-decoration:none;background:#0a1c33;isolation:isolate}
+.show-card .ph{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto!important;border-radius:0}
+.show-card::after{content:"";position:absolute;inset:0;background:linear-gradient(#07162b3d,#07162b00 34%,#07162bd9 84%)}
+.show-card>div{position:absolute;inset:auto 0 0;z-index:1;padding:clamp(18px,1.900vw,28px)}
+.show-card .tag{position:absolute;top:18px;left:18px;z-index:1}
+.show-card h3{font-size:clamp(1.900rem,2.900vw,3rem);font-weight:500;line-height:1;letter-spacing:-.045em;margin:0 0 10px;text-wrap:balance;overflow-wrap:anywhere}
+.show-card p{margin:0;color:#e4ecf8;line-height:1.4}.show-card .price{display:flex;flex-wrap:wrap;row-gap:0;justify-content:space-between;align-items:baseline;gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid #ffffff4d;color:#fff}.show-card .price b{white-space:nowrap;font-size:1.180rem;font-weight:600}
+.show-card img{transition:scale .8s cubic-bezier(.16,1,.3,1)}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){.show-card:hover img{scale:1.040}}
+.cx-cards.two{grid-template-columns:1fr 1fr}.cx-cards.two .show-card{aspect-ratio:4/4.300}
+.show .block-head h2{font-size:clamp(1.500rem,2.300vw,2.100rem)}
+@media(max-width:959px){.cx-cards:not(.two){display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin-inline:calc(-1*var(--pad));padding-inline:var(--pad);scroll-padding-inline:var(--pad)}.cx-cards:not(.two)::-webkit-scrollbar{display:none}.cx-cards:not(.two) .show-card{flex:0 0 min(80vw,420px);scroll-snap-align:start}}
+@media(max-width:560px){.cx-cards.two{grid-template-columns:1fr}.show-card h3{font-size:2.200rem}}

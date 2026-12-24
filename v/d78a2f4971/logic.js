@@ -84,6 +84,13 @@ export function distances(l, geo) {
   return { metro: stations[0] && { ...stations[0], m: roundDistance(stations[0].m) }, sea: roundDistance(toLines(p, geo.COAST)), road: roundDistance(toLines(p, geo.ROADS)) };
 }
 
+// The closest place of a list [name, lon, lat, ...], with a rounded straight-line distance.
+export function nearest(l, list) {
+  let best = null, m = Infinity;
+  for (const item of list ?? []) { const d = metres([l.lon, l.lat], [item[1], item[2]]); if (d < m) { m = d; best = item; } }
+  return best && { item: best, m: roundDistance(m) };
+}
+
 export function mortgage(price, downPercent, years, rate) {
   const loan = price * (1 - downPercent / 100), r = rate / 1200, m = years * 12;
   if (loan <= 0 || m <= 0) return 0;
